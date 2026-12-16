@@ -6,6 +6,8 @@ Um cria a sala e manda um código; o outro cola o código e entra, de qualquer c
 
 **Baixar:** [Synko.exe na última versão](https://github.com/IsmarWolf/Wolfs-Synko/releases/latest) (não precisa instalar Python).
 
+<img src="tela.png" alt="Tela do Synko tocando Blinding Lights na sala, com capa, barra de tempo, controles, volume e a fila" width="360">
+
 ## Rodar pelo código (Windows, com Python)
 
 1. Precisa do **Python 3.11 ou mais novo**. Se não tiver, baixe em https://www.python.org/downloads/ e marque **"Add python.exe to PATH"** na instalação.
