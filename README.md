@@ -4,7 +4,7 @@ App para Windows para ouvir música junto com amigos, sincronizado: todo mundo n
 
 Um cria a sala e manda um código; o outro cola o código e entra, de qualquer cidade, sem abrir portas no roteador. A fila é de todos, pausar e pular vale para a sala, e quem ficar atrasado é corrigido sozinho. Quem usa Spotify ouve no Spotify, quem usa YouTube Music ouve dentro do próprio app: o Synko converte o link.
 
-**Baixar:** [Synko.exe na última versão](https://github.com/IsmarWolf/Wolfs-Synko/releases/latest) (não precisa instalar Python).
+**Baixar:** [Synko.zip na última versão](https://github.com/IsmarWolf/Wolfs-Synko/releases/latest). Extraia a pasta e abra o `Synko.exe` dentro dela (não precisa instalar Python).
 
 <img src="tela.png" alt="Tela do Synko tocando Blinding Lights na sala, com capa, barra de tempo, controles, volume e a fila" width="360">
 
@@ -76,13 +76,15 @@ O código do convite leva o endereço do túnel e os IPs do seu PC. Só entra qu
 
 ## Executável (sem instalar Python)
 
-Baixe o `Synko.exe` na página de releases do repositório e abra. Ele guarda o `config.json` e a pasta `bin` (com o `cloudflared`) na mesma pasta do `.exe`.
+Baixe o `Synko.zip` na página de releases, extraia e abra o `Synko.exe` de dentro da pasta. Ele guarda o `config.json` e a pasta `bin` (com o `cloudflared`) ao lado do `.exe`.
+
+O app vem em pasta, não em um `.exe` único: o `.exe` único do PyInstaller costuma ser marcado por engano pelo Windows Defender (`Trojan:Win32/Bearfoos.A!ml`).
 
 Para gerar de novo (o ícone sai de `py -3 tools/make_icon.py`, que precisa do Pillow):
 
 ```
 .venv\Scripts\python.exe -m pip install pyinstaller
-.venv\Scripts\python.exe -m PyInstaller --onefile --noconsole --name Synko --icon synko.ico --add-data "web;web" --collect-all winrt --collect-all pycaw app.py
+.venv\Scripts\python.exe -m PyInstaller --onedir --noconsole --name Synko --icon synko.ico --add-data "web;web" --collect-all winrt --collect-all pycaw app.py
 ```
 
 Se a porta que o app usa já estiver ocupada por outro programa, o app troca sozinho para a próxima livre. Se a porta da sala estiver ocupada (ou for uma que os navegadores bloqueiam, como 5060), a tela mostra o campo de porta já com uma porta livre: é só criar de novo.

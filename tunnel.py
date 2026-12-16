@@ -39,6 +39,43 @@ def find_or_download() -> str:
     return str(exe)
 
 
+_job = None
+
+
+def _die_with_us(pid: int) -> None:
+    """Windows: put cloudflared in a job that is killed when this app's process
+    ends, even if the app crashes or is killed, so no tunnel is left behind."""
+    global _job
+    if sys.platform != "win32":
+        return
+    import ctypes
+    from ctypes import wintypes as wt
+
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.CreateJobObjectW.restype = wt.HANDLE
+    k32.OpenProcess.restype = wt.HANDLE
+
+    class LIMITS(ctypes.Structure):
+        _fields_ = [("a", ctypes.c_int64 * 2), ("LimitFlags", wt.DWORD), ("b", ctypes.c_size_t * 2),
+                    ("c", wt.DWORD), ("d", ctypes.c_size_t), ("e", wt.DWORD), ("f", wt.DWORD)]
+
+    class EXT(ctypes.Structure):
+        _fields_ = [("basic", LIMITS), ("io", ctypes.c_uint64 * 6), ("g", ctypes.c_size_t * 4)]
+
+    try:
+        if _job is None:
+            job = k32.CreateJobObjectW(None, None)
+            info = EXT()
+            info.basic.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            k32.SetInformationJobObject(wt.HANDLE(job), 9, ctypes.byref(info), ctypes.sizeof(info))
+            _job = job  # kept open for the app's whole life; Windows closes it when we die
+        h = k32.OpenProcess(0x0101, False, pid)  # PROCESS_SET_QUOTA | PROCESS_TERMINATE
+        k32.AssignProcessToJobObject(wt.HANDLE(_job), wt.HANDLE(h))
+        k32.CloseHandle(wt.HANDLE(h))
+    except Exception:
+        pass  # best effort: close() still stops it on a normal exit
+
+
 class Tunnel:
     def __init__(self) -> None:
         self.proc: asyncio.subprocess.Process | None = None
@@ -53,6 +90,7 @@ class Tunnel:
         self.proc = await asyncio.create_subprocess_exec(
             exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{port}",
             stdout=asyncio.subprocess.DEVNULL, stderr=asyncio.subprocess.PIPE, creationflags=flags)
+        _die_with_us(self.proc.pid)
         try:
             async with asyncio.timeout(wait):
                 while line := await self.proc.stderr.readline():
