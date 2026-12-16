@@ -309,6 +309,7 @@
     </div>
     <div>
       <button class="menu-item app-only" id="menuMini"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><rect x="11" y="11" width="7" height="5" rx="1.2" fill="currentColor" stroke="none"/></svg>Mini player por cima das janelas</button>
+      <button class="menu-item app-only" id="ytLogin"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg>Entrar no YouTube Premium (sem anúncios)</button>
       <button class="menu-item danger" id="leaveBtn"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"/></svg><span id="leaveText">Sair da sala</span></button>
     </div>
   </div>
@@ -759,6 +760,8 @@ async function setMini(on){
 }
 $("miniBtn").onclick=$("menuMini").onclick=()=>setMini(true);
 $("miniExpand").onclick=()=>setMini(false);
+// the in-app player uses this window's own login, separate from the user's browser
+$("ytLogin").onclick=()=>window.open("https://accounts.google.com/ServiceLogin?service=youtube&continue=https://www.youtube.com/","ytlogin","width=480,height=680");
 
 function localMatchesCurrent(){ const cur=S.room&&S.room.current; return !!(S.local && cur && cur.track && sameSong(S.local, cur.track)); }
 async function playPressed(){
