@@ -1,8 +1,12 @@
 # Synko
 
-Um app pequeno no PC para você e seus amigos verem o que cada um está ouvindo (Spotify ou YouTube Music) e montarem uma fila juntos. Quem usa Spotify abre as músicas no Spotify, quem usa YT Music abre no YT Music: o app converte o link sozinho.
+App para Windows para ouvir música junto com amigos, sincronizado: todo mundo na mesma música, no mesmo ponto, cada um no seu Spotify ou YouTube Music.
 
-## Como abrir (Windows)
+Um cria a sala e manda um código; o outro cola o código e entra, de qualquer cidade, sem abrir portas no roteador. A fila é de todos, pausar e pular vale para a sala, e quem ficar atrasado é corrigido sozinho. Quem usa Spotify ouve no Spotify, quem usa YouTube Music ouve dentro do próprio app: o Synko converte o link.
+
+**Baixar:** [Synko.exe na última versão](https://github.com/IsmarWolf/Wolfs-Synko/releases/latest) (não precisa instalar Python).
+
+## Rodar pelo código (Windows, com Python)
 
 1. Precisa do **Python 3.11 ou mais novo**. Se não tiver, baixe em https://www.python.org/downloads/ e marque **"Add python.exe to PATH"** na instalação.
 2. Dê dois cliques em **`iniciar.bat`**. Na primeira vez ele instala o que precisa (uns 30 segundos).

@@ -150,7 +150,7 @@ class PortMapping:
                             return {"ok": False, "external_ip": self.external_ip,
                                     "text": "Porta aberta no roteador, mas sua internet usa CGNAT "
                                             "(IP compartilhado da operadora). Use o Radmin VPN, "
-                                            "Tailscale ou ZeroTier (veja o LEIA-ME)."}
+                                            "Tailscale ou ZeroTier (veja o README)."}
                         return {"ok": True, "external_ip": self.external_ip,
                                 "text": f"Porta {port} aberta no roteador."}
                     except Exception as e:
