@@ -526,6 +526,7 @@ class Room:
     def make_app(self) -> web.Application:
         app = web.Application()
         app.router.add_get("/", self.index)
+        app.router.add_get("/icon.png", lambda r: web.FileResponse(WEB_DIR / "icon.png"))
         app.router.add_get("/ws/room", self.ws_handler)
         app.router.add_get("/cover/{key}", self.cover)
         app.router.add_get("/img", make_img_proxy(self.resolver))

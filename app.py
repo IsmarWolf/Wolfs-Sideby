@@ -26,7 +26,7 @@ from pathlib import Path
 from aiohttp import WSMsgType, web
 
 from nowplaying import NowPlaying
-from resolver import Resolver, norm
+from resolver import Resolver
 from room import Room, make_img_proxy, new_code, sniff_image
 from tunnel import Tunnel
 from upnp import PortMapping, is_public_ip
@@ -46,6 +46,7 @@ DEFAULTS = {
     "last_code": "",
     "listen_along": True,
     "auto_share": False,
+    "volume": 100,  # this PC only
     "spotify_client_id": "",
     "spotify_client_secret": "",
 }
@@ -174,53 +175,12 @@ class Agent:
         if data.get("pause_first"):
             await self.np.pause_all()
         try:
-            if not await self._play_in_window(url):
-                open_link(url)
+            open_link(url)
         except Exception as e:
             return web.json_response({"ok": False, "error": str(e)}, status=500)
         if data.get("pause_first"):
             asyncio.create_task(self.np.play_after_open(url))
         return web.json_response({"ok": True})
-
-    async def _play_in_window(self, url: str) -> bool:
-        """YouTube links play in one tab of the app's own browser profile, which
-        allows autoplay. The default browser often opens them in a background
-        tab that stays silent (Firefox blocks autoplay there)."""
-        host = (up.urlparse(url).hostname or "").lower()
-        if not host.endswith("youtube.com"):
-            return False
-        base = f"http://127.0.0.1:{CDP_PORT}/json"
-        try:
-            s = await self.resolver._http()
-            async with s.get(base, timeout=2) as r:
-                tabs = await r.json(content_type=None)
-            for t in tabs:  # one player tab: close the previous song
-                if t.get("type") == "page" and "youtube.com" in (t.get("url") or ""):
-                    async with s.get(f"{base}/close/{t['id']}", timeout=2):
-                        pass
-            async with s.put(f"{base}/new?{up.quote(url, safe='')}", timeout=3) as r:
-                return r.status == 200
-        except Exception:
-            return False
-
-    async def _yt(self, js: str):
-        """Run JS in the app's YouTube player tab (CDP). None if there is no tab."""
-        try:
-            s = await self.resolver._http()
-            async with s.get(f"http://127.0.0.1:{CDP_PORT}/json", timeout=2) as r:
-                tabs = await r.json(content_type=None)
-            tab = next((t for t in tabs if t.get("type") == "page" and "youtube.com/watch" in (t.get("url") or "")), None)
-            if not tab:
-                return None
-            async with s.ws_connect(tab["webSocketDebuggerUrl"], timeout=3) as ws:
-                await ws.send_json({"id": 1, "method": "Runtime.evaluate",
-                                    "params": {"expression": js, "returnByValue": True, "awaitPromise": True}})
-                async for msg in ws:
-                    data = json.loads(msg.data)
-                    if data.get("id") == 1:
-                        return ((data.get("result") or {}).get("result") or {}).get("value")
-        except Exception:
-            return None
 
     async def local_cover(self, request: web.Request) -> web.Response:
         data = self.np.cover
@@ -239,11 +199,15 @@ class Agent:
             return web.json_response({"ok": False}, status=400)
         if pos is not None:
             pos = float(pos)
-        js = {"play": "v.play()", "pause": "v.pause()", "seek": f"v.currentTime={pos}"}[action]
-        ok = await self._yt(f"(()=>{{const v=document.querySelector('video'); if(!v) return false; {js}; return true}})()")
-        if not ok:
-            ok = await self.np.control(action, pos)
+        ok = await self.np.control(action, pos)
         return web.json_response({"ok": ok})
+
+    async def volume(self, request: web.Request) -> web.Response:
+        """This PC only: volume of the player app the room plays in (Spotify, browser)."""
+        self._check(request)
+        v = min(1.0, max(0.0, float((await request.json()).get("v", 1))))
+        names = {"spotify.exe"} if self.np.source == "spotify" else BROWSERS
+        return web.json_response({"ok": await asyncio.to_thread(set_app_volume, names, v)})
 
     async def window(self, request: web.Request) -> web.Response:
         self._check(request)
@@ -334,12 +298,6 @@ class Agent:
             last = None
             while not ws.closed:
                 track = await self.np.get()
-                if track:
-                    yt = await self._yt(YT_STATE)
-                    if yt and (yt["ad"] or norm(yt["title"]) == norm(track["title"])):
-                        # the tab knows the exact position, and whether an ad is on
-                        track.update(position=yt["pos"], duration=yt["dur"] or track["duration"],
-                                     playing=yt["playing"], ad=yt["ad"])
                 payload = json.dumps({"type": "nowplaying", "track": track, "t": time.time()})
                 if payload != last:
                     await ws.send_str(payload)
@@ -358,6 +316,7 @@ class Agent:
     def make_app(self) -> web.Application:
         app = web.Application()
         app.router.add_get("/", self.index)
+        app.router.add_get("/icon.png", lambda r: web.FileResponse(WEB_DIR / "icon.png"))
         app.router.add_get("/api/info", self.info)
         app.router.add_post("/api/config", self.set_config)
         app.router.add_post("/api/open", self.open_url)
@@ -367,6 +326,7 @@ class Agent:
         app.router.add_get("/api/cover/local", self.local_cover)
         app.router.add_post("/api/control", self.control)
         app.router.add_post("/api/window", self.window)
+        app.router.add_post("/api/volume", self.volume)
         app.router.add_get("/api/img", make_img_proxy(self.resolver))
         return app
 
@@ -378,15 +338,6 @@ class Agent:
 WINDOW_TITLE = "Synko"
 NORMAL_SIZE = (420, 780)
 MINI_SIZE = (400, 132)
-# ads differ per person and would break the sync: skip them when YouTube lets us,
-# and report them so the app waits and then jumps back to the room's position
-YT_STATE = """(()=>{const v=document.querySelector('video'); if(!v) return null;
-  const ad=!!document.querySelector('.ad-showing, .ad-interrupting');
-  const sk=document.querySelector('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern'); if(ad&&sk) sk.click();
-  const t=(navigator.mediaSession&&navigator.mediaSession.metadata&&navigator.mediaSession.metadata.title)||'';
-  return {ad, pos:v.currentTime, dur:isFinite(v.duration)?v.duration:null, playing:!v.paused, title:t};})()"""
-# shortcut: debug port lets local programs drive the app's own browser profile (not the user's); fine for a home PC
-CDP_PORT = 9339
 
 
 def set_window_mode(mini: bool) -> bool:
@@ -463,7 +414,7 @@ def open_window(url: str) -> subprocess.Popen | None:
             return subprocess.Popen([
                 exe, f"--app={url}", f"--user-data-dir={profile}",
                 f"--window-size={NORMAL_SIZE[0]},{NORMAL_SIZE[1]}", "--no-first-run", "--no-default-browser-check",
-                "--autoplay-policy=no-user-gesture-required", f"--remote-debugging-port={CDP_PORT}",
+                "--autoplay-policy=no-user-gesture-required",
             ])
         except Exception:
             pass
@@ -474,6 +425,27 @@ def open_window(url: str) -> subprocess.Popen | None:
 # ports Chrome/Edge/Firefox refuse to connect to (ERR_UNSAFE_PORT), from 1024 up
 BROWSER_BLOCKED = {1719, 1720, 1723, 2049, 3659, 4045, 4190, 5060, 5061, 6000, 6566,
                    6665, 6666, 6667, 6668, 6669, 6679, 6697, 10080}
+
+
+BROWSERS = {"firefox.exe", "chrome.exe", "msedge.exe", "brave.exe", "opera.exe", "vivaldi.exe"}
+
+
+def set_app_volume(names: set[str], v: float) -> bool:
+    """Windows mixer volume of every audio session of these programs."""
+    if sys.platform != "win32":
+        return False
+    try:
+        import comtypes
+        from pycaw.pycaw import AudioUtilities
+        comtypes.CoInitialize()
+        hit = False
+        for s in AudioUtilities.GetAllSessions():
+            if s.Process and s.Process.name().lower() in names:
+                s.SimpleAudioVolume.SetMasterVolume(v, None)
+                hit = True
+        return hit
+    except Exception:
+        return False
 
 
 def is_ours(port: int) -> bool:
@@ -490,7 +462,8 @@ def port_in_use(port: int) -> bool:
 
 
 async def run(args) -> None:
-    url = f"http://127.0.0.1:{args.port}/"
+    # "localhost", not 127.0.0.1: YouTube refuses to embed licensed music on an IP origin
+    url = f"http://localhost:{args.port}/"
     if port_in_use(args.port):
         if is_ours(args.port):
             print("O app já está aberto; abrindo a janela.")
@@ -499,7 +472,7 @@ async def run(args) -> None:
             return
         # another program took our port: use the next free one
         args.port = next(p for p in range(args.port + 1, args.port + 100) if p not in BROWSER_BLOCKED and not port_in_use(p))
-        url = f"http://127.0.0.1:{args.port}/"
+        url = f"http://localhost:{args.port}/"
     agent = Agent(args.port)
     runner = web.AppRunner(agent.make_app())
     await runner.setup()

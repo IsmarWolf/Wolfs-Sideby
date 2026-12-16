@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Synko</title>
+<link rel="icon" href="/icon.png">
 <style>
   @property --c1 { syntax: "<color>"; inherits: true; initial-value: #0f3a42; }
   :root{
@@ -249,6 +250,10 @@
       <button class="ctl small" id="listenBtn" title="Ouvir junto: abre a música da sala sozinho">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg></button>
     </div>
+    <label class="app-only" title="Seu volume (só no seu PC)" style="display:flex;align-items:center;gap:10px;margin:6px 8px 0;opacity:.85">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 4V5L8 9H4z"/></svg>
+      <input type="range" id="volInput" min="0" max="100" aria-label="Seu volume" style="flex:1;accent-color:#f4f7f8">
+    </label>
   </div>
   <button class="handle" id="queueHandle"><span class="grip"></span><span id="handleText">Fila da sala</span></button>
 </main>
@@ -310,6 +315,7 @@
 </section>
 
 <div id="toast"></div>
+<div aria-hidden="true" style="position:fixed;left:-400px;top:0;width:200px;height:200px;overflow:hidden"><div id="ytbox"></div></div>
 
 <script>
 "use strict";
@@ -466,6 +472,7 @@ async function boot(){
   $("upnpCheck").checked=!!S.cfg.upnp;
   $("codeInput").value ||= S.cfg.last_code||"";
   $("autoShareCheck").checked=!!S.cfg.auto_share;
+  $("volInput").value=S.cfg.volume??100;
   renderService();
   if(S.mode==="app" && S.hosting) joinRoom("http://127.0.0.1:"+S.hosting.port, S.hosting.code);
 }
@@ -547,10 +554,61 @@ function firstReachable(addrs, ms){
   });
 }
 
+
+/* ---------- YouTube inside this window (app, YouTube Music users) ----------
+   music.youtube.com refuses to be embedded, but the youtube.com player works
+   (on "localhost": YouTube blocks licensed music on an IP origin). */
+const E={player:null, ready:false, vid:null, bad:new Set(), want:null};
+function vidOf(track){ const L=(track||{}).links||{}; const m=(L.youtube_music||L.youtube||"").match(/[?&]v=([\w-]{6,})/); return m?m[1]:null; }
+function embedOn(){ const cur=S.room&&S.room.current; return !!(E.vid && cur && vidOf(cur.track)===E.vid); }
+function loadYT(){ if(loadYT.done) return; loadYT.done=1; const sc=document.createElement("script"); sc.src="https://www.youtube.com/iframe_api"; document.head.appendChild(sc); }
+window.onYouTubeIframeAPIReady=()=>{
+  E.player=new YT.Player("ytbox",{width:200, height:200, playerVars:{autoplay:1, controls:0, disablekb:1, playsinline:1},
+    events:{
+      onReady:()=>{ E.ready=true; applyVolume(); if(E.want) embedPlay(...E.want); },
+      onError:()=>{ // this video can't play outside YouTube: use the default browser
+        const v=E.vid; E.bad.add(v); E.vid=null; const cur=S.room&&S.room.current;
+        if(cur && vidOf(cur.track)===v){ toast("Essa música não toca dentro do app; abrindo no navegador."); openTrack(cur.track); } },
+      onStateChange:()=>{ if(embedOn()) onLocal(embedLocal()); } }});
+};
+function embedPlay(vid, pos){
+  E.vid=vid;
+  if(!E.ready){ E.want=[vid,pos]; loadYT(); return; }
+  E.want=null; E.player.loadVideoById({videoId:vid, startSeconds:Math.max(0,pos||0)});
+}
+function embedStop(){ if(E.ready && E.vid) E.player.stopVideo(); E.vid=null; E.want=null; }
+function embedLocal(){
+  const cur=S.room.current, t=cur.track||{}, p=E.player, st=p.getPlayerState();
+  return {title:t.title||cur.label, artist:t.artist||"", album:t.album||"", source:"youtube_music",
+    playing: st===1||st===3, position:p.getCurrentTime(), duration:p.getDuration()||t.duration||null, cover:null, embed:true};
+}
+setInterval(()=>{ if(E.ready && embedOn()) onLocal(embedLocal()); }, 1000);
+/* the room's song on this PC: inside the app when possible, else the user's own app/browser */
+function playRoom(cur){
+  const vid=vidOf(cur.track);
+  if(S.mode==="app" && S.cfg.service==="youtube_music" && vid && !E.bad.has(vid)){ embedPlay(vid, roomPos()); return; }
+  embedStop(); openTrack(cur.track || {search:searchFromLabel(cur.label)});
+}
+async function ctl(act){
+  if(embedOn() && E.ready){
+    if(act.action==="play") E.player.playVideo(); else if(act.action==="pause") E.player.pauseVideo(); else E.player.seekTo(act.pos, true);
+    return;
+  }
+  await api("/api/control", act);
+}
+/* volume: only for this PC, never sent to the room */
+function applyVolume(){
+  const v=S.cfg.volume??100;
+  if(E.ready) E.player.setVolume(v);
+  if(S.mode==="app" && !embedOn()) api("/api/volume",{v:v/100});
+}
+$("volInput").oninput=()=>{ S.cfg.volume=+$("volInput").value; clearTimeout(applyVolume._t); applyVolume._t=setTimeout(applyVolume,120); };
+$("volInput").onchange=()=>saveCfg({volume:+$("volInput").value});
+
 /* ---------------- what this PC is playing (desktop app) ---------------- */
 function connectLocal(){
   const ws=new WebSocket("ws://"+location.host+"/ws/local");
-  ws.onmessage=(ev)=>{ const m=JSON.parse(ev.data); if(m.type==="nowplaying") onLocal(m.track); };
+  ws.onmessage=(ev)=>{ const m=JSON.parse(ev.data); if(m.type==="nowplaying" && !embedOn()) onLocal(m.track); };
   ws.onclose=()=>setTimeout(connectLocal, 2000);
 }
 function onLocal(track){
@@ -630,6 +688,7 @@ function openSocket(){
       const first=!S.room;
       S.me=m.you; S.room=m.room;
       if(m.room.server_time) S.clockOffset=m.room.server_time - Date.now()/1000;
+      if(E.vid && !embedOn()) embedStop();  // the room moved on to another song
       showScreen("player"); setConn(true);
       sendListening(); sendCover(); render(); maybeOpenCurrent();
       if(first && S.showInviteOnJoin){ S.showInviteOnJoin=false; openMenu(); }
@@ -675,7 +734,7 @@ $("prevBtn").onclick=$("miniPrev").onclick=()=>send({type:"back"});
 $("rrBtn").onclick=()=>{ const on=!(S.room&&S.room.roundrobin); send({type:"roundrobin", on}); toast(on?"Revezar ligado: toca uma música de cada pessoa.":"Revezar desligado: a fila segue a ordem."); };
 $("listenBtn").onclick=()=>{ const on=!S.cfg.listen_along; saveCfg({listen_along:on}); renderControls();
   toast(on?"Ouvir junto ligado: a música da sala abre sozinha no seu "+svcName(S.cfg.service)+".":"Ouvir junto desligado.");
-  if(on){ S.openedFor=null; maybeOpenCurrent(); } };
+  if(on){ S.openedFor=null; maybeOpenCurrent(); } else embedStop(); };
 $("playBtn").onclick=$("miniPlay").onclick=playPressed;
 $("titleOpen").onclick=()=>{ const t=shownTrack(); if(t) openTrack(t.track || {search:searchFromLabel(t.title+" "+t.artist)}); };
 $("copyInvite").onclick=async()=>{
@@ -687,6 +746,7 @@ $("leaveBtn").onclick=async()=>{
   const host = S.mode==="app" && S.hosting;
   if(host && !confirm("Você é quem hospeda a sala. Sair fecha a sala para todo mundo. Fechar?")) return;
   S.wantRoom=null; const old=S.ws; S.ws=null; try{old&&old.close();}catch{}
+  embedStop();
   S.room=null; S.me=null;
   if(host){ await api("/api/stop_host"); S.hosting=null; }
   if(S.mini) await setMini(false);
@@ -709,7 +769,7 @@ async function playPressed(){
   }
   if(cur.paused){ send({type:"resume"}); if(S.mode==="app" && localMatchesCurrent()) return; }
   else if(S.mode!=="app" || localMatchesCurrent()){ send({type:"pause"}); return; }
-  S.openedFor=cur.id; openTrack(cur.track || {search:searchFromLabel(cur.label)});
+  S.openedFor=cur.id; playRoom(cur);
 }
 /* where the room's song is now; every player follows this */
 function roomPos(){
@@ -724,11 +784,11 @@ async function syncPlayer(){
   const target=roomPos(), dur=t.duration||(cur.track&&cur.track.duration)||0;
   let act=null;
   if(cur.paused && t.playing) act={action:"pause"};
-  else if(!cur.paused && !t.playing && (!dur || target < dur-3)) act={action:"play"};
-  if(t.position!=null && Math.abs(t.position-target) > 2.5 && (!dur || target < dur-4)){
-    S.syncBusy=true; await api("/api/control",{action:"seek", pos:Math.max(0,target)}); S.syncBusy=false;
+  else if(!cur.paused && !t.playing && (!dur || target < dur-1)) act={action:"play"};
+  if(t.position!=null && Math.abs(t.position-target) > 2.5 && (!dur || target < dur-1)){
+    S.syncBusy=true; await ctl({action:"seek", pos:Math.max(0,target)}); S.syncBusy=false;
   }
-  if(act){ S.syncBusy=true; await api("/api/control",act); S.syncBusy=false; }
+  if(act){ S.syncBusy=true; await ctl(act); S.syncBusy=false; }
   S.syncAt=Date.now();
 }
 /* click or drag on the bar: move the song for everyone */
@@ -746,7 +806,7 @@ function maybeOpenCurrent(){
   if(localMatchesCurrent()){ S.matchedFor=cur.id; return; }
   const elapsed = Date.now()/1000 + S.clockOffset - (cur.started_at||0);
   if(elapsed > ((cur.track&&cur.track.duration)||240)) return;
-  openTrack(cur.track || {search:searchFromLabel(cur.label)});
+  playRoom(cur);
 }
 
 /* ---------------- render ---------------- */

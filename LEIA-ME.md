@@ -52,7 +52,8 @@ O código do convite leva o endereço do túnel e os IPs do seu PC. Só entra qu
 - **Spotify**: o app abre a música certa no Spotify, mas às vezes você precisa apertar o play.
 - **Tocar junto**: com **Ouvir junto** ligado, todo mundo fica na mesma música e no mesmo ponto. Pausar, pular, voltar e clicar na barra valem para a sala toda. Se o player de alguém se adiantar ou atrasar mais de uns 2 s, o app corrige sozinho.
 - **Anúncios**: com YouTube Premium ou Spotify Premium não aparecem. Entre uma vez na sua conta do YouTube **na aba de música que o app abre** (ela é separada do seu navegador). Sem Premium, o app pula o anúncio quando o YouTube deixa e, quando ele acaba, leva você para o ponto em que a sala está (você perde só o trecho do anúncio, e a sala não espera).
-- **YouTube Music**: as músicas tocam numa aba do navegador do próprio app (Edge/Chrome), que troca de música sozinha. Na primeira vez ela não tem a sua conta do YouTube; entre nela se quiser menos anúncios.
+- **YouTube Music**: a música toca dentro da própria janela do Synko, sem abrir aba nenhuma. Se um vídeo não puder tocar fora do YouTube, o app abre no seu navegador padrão. Para não ter anúncio, entre na sua conta do YouTube Premium uma vez numa página do YouTube aberta pela janela do app.
+- **Volume**: a barrinha embaixo dos botões muda só o seu volume, não o dos outros. Com Spotify ou navegador, ela muda o volume desse programa no misturador do Windows.
 - Músicas tocando no celular não aparecem em "Agora ouvindo" (só as do PC).
 - O song.link grátis aceita umas 10 buscas por minuto. Se muita gente adicionar música ao mesmo tempo, os links podem demorar alguns segundos.
 
@@ -71,11 +72,11 @@ O código do convite leva o endereço do túnel e os IPs do seu PC. Só entra qu
 
 Baixe o `Synko.exe` na página de releases do repositório e abra. Ele guarda o `config.json` e a pasta `bin` (com o `cloudflared`) na mesma pasta do `.exe`.
 
-Para gerar de novo:
+Para gerar de novo (o ícone sai de `py -3 tools/make_icon.py`, que precisa do Pillow):
 
 ```
 .venv\Scripts\python.exe -m pip install pyinstaller
-.venv\Scripts\python.exe -m PyInstaller --onefile --noconsole --name Synko --add-data "web;web" --collect-all winrt app.py
+.venv\Scripts\python.exe -m PyInstaller --onefile --noconsole --name Synko --icon synko.ico --add-data "web;web" --collect-all winrt --collect-all pycaw app.py
 ```
 
 Se a porta que o app usa já estiver ocupada por outro programa, o app troca sozinho para a próxima livre. Se a porta da sala estiver ocupada (ou for uma que os navegadores bloqueiam, como 5060), a tela mostra o campo de porta já com uma porta livre: é só criar de novo.

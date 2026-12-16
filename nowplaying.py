@@ -61,6 +61,7 @@ class NowPlaying:
         self._mgr = None
         self._MM = None
         self._session = None  # session picked by the last get()
+        self.source = ""  # "spotify", "browser"... of that session
         self.cover: bytes | None = None  # album art of the current song
         self.cover_key: str | None = None
         self._cover_for = ""
@@ -218,6 +219,7 @@ class NowPlaying:
             return None
         _, s, playing, app_id = best
         self._session = s
+        self.source = _source_name(app_id)
         try:
             props = await s.try_get_media_properties_async()
         except Exception:
