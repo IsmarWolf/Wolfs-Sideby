@@ -211,8 +211,9 @@ class Agent:
 
     async def window(self, request: web.Request) -> web.Response:
         self._check(request)
-        mini = bool((await request.json()).get("mini"))
-        ok = await asyncio.to_thread(set_window_mode, mini)
+        data = await request.json()
+        title = str(data.get("title") or WINDOW_TITLE)[:80]
+        ok = await asyncio.to_thread(set_window_mode, bool(data.get("mini")), title)
         return web.json_response({"ok": ok})
 
     async def host(self, request: web.Request) -> web.Response:
@@ -340,7 +341,7 @@ NORMAL_SIZE = (420, 780)
 MINI_SIZE = (400, 132)
 
 
-def set_window_mode(mini: bool) -> bool:
+def set_window_mode(mini: bool, title: str = "Synko") -> bool:
     """Mini player: small and always on top. Windows only."""
     if sys.platform != "win32":
         return False
@@ -357,9 +358,11 @@ def set_window_mode(mini: bool) -> bool:
             n = user32.GetWindowTextLengthW(hwnd)
             buf = ctypes.create_unicode_buffer(n + 1)
             user32.GetWindowTextW(hwnd, buf, n + 1)
-            if buf.value == WINDOW_TITLE:
+            # the page puts a one-off title on its own window, so another
+            # Synko window (or a second copy of the app) is never resized
+            if buf.value == title:
                 exact.append(hwnd)
-            elif buf.value.startswith(WINDOW_TITLE):
+            elif title == WINDOW_TITLE and buf.value.startswith(WINDOW_TITLE):
                 loose.append(hwnd)
         return True
 
@@ -376,9 +379,11 @@ def set_window_mode(mini: bool) -> bool:
     user32.GetWindowRect(hwnd, ctypes.byref(rect))
     w, h = MINI_SIZE if mini else NORMAL_SIZE
     HWND_TOPMOST, HWND_NOTOPMOST, SWP_SHOWWINDOW = -1, -2, 0x0040
-    user32.SetWindowPos(hwnd, HWND_TOPMOST if mini else HWND_NOTOPMOST,
-                        rect.left, rect.top, int(w * scale), int(h * scale), SWP_SHOWWINDOW)
-    return True
+    # HWNDs are pointer-sized: without argtypes ctypes passes them (and -1/-2) as 32-bit ints
+    user32.SetWindowPos.argtypes = [wt.HWND, wt.HWND, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, wt.UINT]
+    ok = user32.SetWindowPos(hwnd, HWND_TOPMOST if mini else HWND_NOTOPMOST,
+                             rect.left, rect.top, int(w * scale), int(h * scale), SWP_SHOWWINDOW)
+    return bool(ok)
 
 
 def find_browser() -> str | None:

@@ -103,12 +103,14 @@ class Member:
         self.listening: dict | None = None  # raw now-playing from their PC
         self.track: dict | None = None  # resolved version (with links)
         self.joined = time.time()
+        self.host = False  # the room's creator, on this PC
 
     def public(self) -> dict:
         return {
             "id": self.id,
             "name": self.name,
             "kind": self.kind,
+            "host": self.host,
             "listening": self.listening,
             "track": self.track,
         }
@@ -453,6 +455,13 @@ class Room:
                 self.queue = self.ordered_queue_with(True)
             await self.broadcast()
 
+        elif t == "kick" and m.host:
+            out = self.members.get(msg.get("id"))
+            if out and out is not m:
+                await self._send(out, {"type": "closed", "text": "Você foi removido da sala."})
+                await out.ws.close()
+                await self.toast(f"{m.name} removeu {out.name} da sala.")
+
         elif t == "rename":
             name = str(msg.get("name") or "").strip()[:30]
             if name:
@@ -489,6 +498,9 @@ class Room:
                         break
                     name = str(msg.get("name") or "Alguém").strip()[:30] or "Alguém"
                     member = Member(ws, name, "app" if msg.get("kind") == "app" else "web")
+                    # cloudflared also connects from 127.0.0.1, but adds Cf-Connecting-Ip
+                    member.host = (request.remote in ("127.0.0.1", "::1")
+                                   and "Cf-Connecting-Ip" not in request.headers and member.kind == "app")
                     self.members[member.id] = member
                     await self.broadcast()
                     await self.toast(f"{name} entrou na sala.")

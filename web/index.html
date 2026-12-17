@@ -250,7 +250,7 @@
       <button class="ctl small" id="listenBtn" title="Ouvir junto: abre a música da sala sozinho">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg></button>
     </div>
-    <label class="app-only" title="Seu volume (só no seu PC)" style="display:flex;align-items:center;gap:10px;margin:6px 8px 0;opacity:.85">
+    <label title="Seu volume (só no seu PC)" style="display:flex;align-items:center;gap:10px;margin:6px 8px 0;opacity:.85">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d="M4 9v6h4l5 4V5L8 9H4z"/></svg>
       <input type="range" id="volInput" min="0" max="100" aria-label="Seu volume" style="flex:1;accent-color:#f4f7f8">
     </label>
@@ -276,7 +276,7 @@
   <div class="sheet-head">
     <div class="tabs" id="tabs">
       <button data-tab="queue" class="on">Fila</button>
-      <button data-tab="people">Agora ouvindo</button>
+      <button data-tab="people">Na sala</button>
       <button data-tab="history">Já tocou</button>
     </div>
   </div>
@@ -465,7 +465,7 @@ async function boot(){
     S.mode="web";
     try{ Object.assign(S.cfg, JSON.parse(localStorage.getItem("mj_cfg")||"{}")); }catch{}
     document.querySelectorAll(".app-only").forEach(e=>e.classList.add("hidden"));
-    $("npHint").textContent="Pelo navegador você vê a sala e adiciona músicas.";
+    $("npHint").textContent="Pelo navegador a música da sala toca aqui mesmo, sincronizada (pelo YouTube).";
     $("homeActions").classList.add("hidden"); $("joinForm").classList.remove("hidden"); $("backHome").classList.add("hidden");
   }
   $("nameInput").value ||= S.cfg.name||"";  // do not wipe what was typed while loading
@@ -567,43 +567,67 @@ window.onYouTubeIframeAPIReady=()=>{
   E.player=new YT.Player("ytbox",{width:200, height:200, playerVars:{autoplay:1, controls:0, disablekb:1, playsinline:1},
     events:{
       onReady:()=>{ E.ready=true; applyVolume(); if(E.want) embedPlay(...E.want); },
-      onError:()=>{ // this video can't play outside YouTube: use the default browser
-        const v=E.vid; E.bad.add(v); E.vid=null; const cur=S.room&&S.room.current;
+      onError:(e)=>{
+        const v=E.vid;
+        // 2/5 = a hiccup loading (seen when joining a paused room): try again once; 100/101/150 = can't embed
+        if((e.data===2||e.data===5) && v && E.retry!==v){ E.retry=v; setTimeout(()=>{ if(E.vid===v) embedPlay(v, roomPos()); }, 1000); return; }
+        // this video can't play outside YouTube: use the default browser
+        E.bad.add(v); E.vid=null; const cur=S.room&&S.room.current;
         if(cur && vidOf(cur.track)===v){ toast("Essa música não toca dentro do app; abrindo no navegador."); openTrack(cur.track); } },
       onStateChange:()=>{ if(embedOn()) onLocal(embedLocal()); } }});
 };
 function embedPlay(vid, pos){
   E.vid=vid;
   if(!E.ready){ E.want=[vid,pos]; loadYT(); return; }
-  E.want=null; E.player.loadVideoById({videoId:vid, startSeconds:Math.max(0,pos||0)});
+  E.want=null;
+  const o={videoId:vid, startSeconds:Math.max(0,pos||0)}, cur=S.room&&S.room.current;
+  if(cur && cur.paused) E.player.cueVideoById(o); else E.player.loadVideoById(o);  // paused room: load without playing
+}
+/* a song only "cued" (loaded paused) ignores playVideo(): load it again, playing, at the room's point */
+function embedResume(){
+  const st=E.player.getPlayerState();
+  if(st===5 || st===-1) E.player.loadVideoById({videoId:E.vid, startSeconds:Math.max(0, roomPos()||0)});
+  else E.player.playVideo();
 }
 function embedStop(){ if(E.ready && E.vid) E.player.stopVideo(); E.vid=null; E.want=null; }
 function embedLocal(){
   const cur=S.room.current, t=cur.track||{}, p=E.player, st=p.getPlayerState();
-  return {title:t.title||cur.label, artist:t.artist||"", album:t.album||"", source:"youtube_music",
-    playing: st===1||st===3, position:p.getCurrentTime(), duration:p.getDuration()||t.duration||null, cover:null, embed:true};
+  // stuck "unstarted/loading" while the room plays = YouTube is showing an ad (or still loading);
+  // the API can't tell which, and the song's clock stands still meanwhile
+  const waiting=(st===-1||st===3) && !cur.paused;
+  E.waitSince = waiting ? (E.waitSince||Date.now()) : 0;
+  return {ad: waiting && Date.now()-E.waitSince > 5000,title:t.title||cur.label, artist:t.artist||"", album:t.album||"", source:"youtube_music",
+    playing: st===1||st===3, buffering: st===3, position:p.getCurrentTime(), duration:p.getDuration()||t.duration||null, cover:null, embed:true};
 }
-setInterval(()=>{ if(E.ready && embedOn()) onLocal(embedLocal()); }, 1000);
+setInterval(()=>{
+  if(!(E.ready && embedOn())) return;
+  onLocal(embedLocal());
+  // stuck loading far longer than any ad (seen after a seek): load it again at the room's point
+  if(E.waitSince && Date.now()-E.waitSince > 35000 && Date.now()-(E.kickAt||0) > 35000){
+    E.kickAt=Date.now(); E.player.loadVideoById({videoId:E.vid, startSeconds:Math.max(0, roomPos())}); }
+}, 1000);
 /* the room's song on this PC: inside the app when possible, else the user's own app/browser */
 function playRoom(cur){
   const vid=vidOf(cur.track);
-  if(S.mode==="app" && S.cfg.service==="youtube_music" && vid && !E.bad.has(vid)){ embedPlay(vid, roomPos()); return; }
+  // in a browser Spotify can't be controlled, so the browser always uses the YouTube player
+  if((S.mode!=="app" || S.cfg.service==="youtube_music") && vid && !E.bad.has(vid)){ embedPlay(vid, roomPos()); return; }
   embedStop(); openTrack(cur.track || {search:searchFromLabel(cur.label)});
 }
 async function ctl(act){
   if(embedOn() && E.ready){
-    if(act.action==="play") E.player.playVideo(); else if(act.action==="pause") E.player.pauseVideo(); else E.player.seekTo(act.pos, true);
+    if(act.action==="play") embedResume(); else if(act.action==="pause") E.player.pauseVideo(); else E.player.seekTo(act.pos, true);
     return;
   }
   await api("/api/control", act);
 }
 /* volume: only for this PC, never sent to the room */
-function applyVolume(){
+function applyVolume(byUser){
   const v=S.cfg.volume??100;
   if(E.ready) E.player.setVolume(v);
-  if(S.mode==="app" && !embedOn()) api("/api/volume",{v:v/100});
+  // Windows mixer only when the person moves the slider: never change their browser's volume on its own
+  if(byUser && S.mode==="app" && !embedOn()) api("/api/volume",{v:v/100});
 }
-$("volInput").oninput=()=>{ S.cfg.volume=+$("volInput").value; clearTimeout(applyVolume._t); applyVolume._t=setTimeout(applyVolume,120); };
+$("volInput").oninput=()=>{ S.cfg.volume=+$("volInput").value; clearTimeout(applyVolume._t); applyVolume._t=setTimeout(()=>applyVolume(true),120); };
 $("volInput").onchange=()=>saveCfg({volume:+$("volInput").value});
 
 /* ---------------- what this PC is playing (desktop app) ---------------- */
@@ -645,7 +669,7 @@ function checkEnded(){
   const cur=S.room && S.room.current; const t=S.local;
   if(!cur || !cur.track || !t || t.ad || cur.paused || !S.cfg.listen_along) return;
   if(sameSong(t, cur.track)){
-    S.matchedFor=cur.id;
+    S.matchedFor=cur.id; S.matchedEmbed=!!t.embed;
     const near = t.duration && t.position!=null && t.position >= t.duration-1.5;
     // Spotify stops at the end and jumps back to 0:00, paused, same song
     const wrapped = !t.playing && t.position!=null && t.position < 3 && S.lastPos!=null && t.duration && S.lastPos >= t.duration-10;
@@ -653,7 +677,7 @@ function checkEnded(){
     if((near||wrapped) && S.endedFor!==cur.id){
       S.endedFor=cur.id; send({type:"ended", id:cur.id});
     }
-  } else if(S.matchedFor===cur.id && t.playing && S.endedFor!==cur.id){
+  } else if(S.matchedFor===cur.id && t.playing && !!t.embed===S.matchedEmbed && S.endedFor!==cur.id){  // another player taking over isn't the song ending
     S.endedFor=cur.id; send({type:"ended", id:cur.id});
   }
 }
@@ -755,7 +779,11 @@ $("leaveBtn").onclick=async()=>{
 };
 async function setMini(on){
   S.mini=on; closeSheets(); document.body.classList.toggle("is-mini", on);
-  if(S.mode==="app"){ const r=await api("/api/window",{mini:on}); if(on && !r.ok) toast("O mini player fica por cima das janelas só no Windows."); }
+  if(S.mode==="app"){
+    const keep=document.title, tag="Synko "+Math.random().toString(36).slice(2,8);
+    document.title=tag; await new Promise(r=>setTimeout(r,250));  // the window title follows the page title
+    const r=await api("/api/window",{mini:on, title:tag}); document.title=keep;
+    if(on && !r.ok) toast("O mini player fica por cima das janelas só no Windows."); }
   showScreen(S.room?"player":"setup"); S.shownKey=null; renderPlayer();
 }
 $("miniBtn").onclick=$("menuMini").onclick=()=>setMini(true);
@@ -770,8 +798,10 @@ async function playPressed(){
     if(S.local && S.mode==="app"){ send({type:"add", member:S.me}); return; }
     openSheet("queue"); $("addInput").focus(); return;
   }
-  if(cur.paused){ send({type:"resume"}); if(S.mode==="app" && localMatchesCurrent()) return; }
-  else if(S.mode!=="app" || localMatchesCurrent()){ send({type:"pause"}); return; }
+  if(cur.paused){ send({type:"resume"});
+    if(embedOn() && E.ready){ embedResume(); return; }  // play inside the click: browsers allow audio then
+    if(S.mode==="app" && localMatchesCurrent()) return; }
+  else if(localMatchesCurrent()){ send({type:"pause"}); return; }
   S.openedFor=cur.id; playRoom(cur);
 }
 /* where the room's song is now; every player follows this */
@@ -782,14 +812,17 @@ function roomPos(){
 /* keep this PC's player on the room's song, position and play/pause */
 async function syncPlayer(){
   const cur=S.room && S.room.current, t=S.local;
-  if(S.mode!=="app" || !S.cfg.listen_along || !cur || !t || t.ad || S.syncBusy) return;
+  if((S.mode!=="app" && !embedOn()) || !S.cfg.listen_along || !cur || !t || t.ad || S.syncBusy) return;
   if(!localMatchesCurrent() || Date.now()-(S.syncAt||0) < 3000) return;
   const target=roomPos(), dur=t.duration||(cur.track&&cur.track.duration)||0;
   let act=null;
   if(cur.paused && t.playing) act={action:"pause"};
   else if(!cur.paused && !t.playing && (!dur || target < dur-1)) act={action:"play"};
-  if(t.position!=null && Math.abs(t.position-target) > 2.5 && (!dur || target < dur-1)){
-    S.syncBusy=true; await ctl({action:"seek", pos:Math.max(0,target)}); S.syncBusy=false;
+  // never seek while it is still loading, and give each seek time to land:
+  // seeking again and again restarts the loading and the player never plays
+  if(t.position!=null && Math.abs(t.position-target) > 2.5 && (!dur || target < dur-1)
+     && !t.buffering && Date.now()-(S.seekAt||0) > 8000){
+    S.syncBusy=true; S.seekAt=Date.now(); await ctl({action:"seek", pos:Math.max(0,target+1)}); S.syncBusy=false;
   }
   if(act){ S.syncBusy=true; await ctl(act); S.syncBusy=false; }
   S.syncAt=Date.now();
@@ -807,8 +840,7 @@ function maybeOpenCurrent(){
   if(!cur || !S.cfg.listen_along || S.openedFor===cur.id || cur.status==="resolving") return;
   S.openedFor=cur.id;
   if(localMatchesCurrent()){ S.matchedFor=cur.id; return; }
-  const elapsed = Date.now()/1000 + S.clockOffset - (cur.started_at||0);
-  if(elapsed > ((cur.track&&cur.track.duration)||240)) return;
+  if(roomPos() > ((cur.track&&cur.track.duration)||240)) return;  // roomPos: right even while paused
   playRoom(cur);
 }
 
@@ -841,7 +873,7 @@ function renderPlayer(){
     else document.body.style.setProperty("--c1", sh ? "hsl("+(hashOf(sh.title)%360)+" 38% 22%)" : "#0f3a42");
     if(songChanged){ for(const id of ["cover","titles","miniThumb"]){ const e=$(id); e.classList.remove("swap","fade"); void e.offsetWidth; e.classList.add(id==="titles"?"fade":"swap"); } }
   }
-  $("kicker").textContent = cur ? (S.local&&S.local.ad ? "Anúncio no seu player · depois volta sincronizado" : cur.paused ? "Sala pausada" : "Tocando na sala") : sh ? "Você está ouvindo" : "Sala em silêncio";
+  $("kicker").textContent = cur ? (S.local&&S.local.ad ? "Anúncio ou carregando · depois volta sincronizado" : cur.paused ? "Sala pausada" : "Tocando na sala") : sh ? "Você está ouvindo" : "Sala em silêncio";
   $("title").textContent = sh ? sh.title : "Nada tocando";
   $("artist").textContent = sh ? (sh.artist||" ") : "Abra a fila e adicione uma música";
   $("titleOpen").classList.toggle("hidden", !sh);
@@ -941,6 +973,7 @@ function renderPeople(){
   if(!S.room) return;
   const list=[...S.room.members].sort((a,b)=>(a.id===S.me?-1:b.id===S.me?1:0));
   const L=$("peopleList");
+  const iHost=!!(S.room.members.find(x=>x.id===S.me)||{}).host;
   L.innerHTML = list.map(m=>{
     const me=m.id===S.me;
     const l = me && S.mode==="app" ? S.local : m.listening;
@@ -949,10 +982,16 @@ function renderPeople(){
     const thumb = l ? '<div class="thumb">'+thumbHtml(art, l.title)+'</div>' : '<div class="thumb round">'+avatar(m.id,m.name,40)+'</div>';
     const line = l ? '<div class="t">'+(l.playing?'<span class="eq"><i></i><i></i><i></i></span>':'')+esc(l.title)+'</div><div class="a">'+esc(l.artist||"")+'</div>'
                    : '<div class="a">'+(m.kind==="web"?"Entrou pelo navegador":"Nada tocando agora")+'</div>';
-    return '<div class="item">'+thumb+'<div class="meta"><div class="by" style="margin:0 0 2px">'+(l?avatar(m.id,m.name,16):'')+'<b style="color:var(--text)">'+esc(m.name)+'</b>'+(me?' · você':'')+'</div>'+line+'</div>'+
-      (l?'<div class="acts">'+(me?'':'<button data-open="'+esc(m.id)+'" title="Abrir no meu app">'+ICON.open+'</button>')+
-        '<button data-share="'+esc(m.id)+'" title="Pôr na fila">'+ICON.plus+'</button></div>':'')+'</div>';
+    const acts=(l&&!me?'<button data-open="'+esc(m.id)+'" title="Abrir no meu app">'+ICON.open+'</button>':'')+
+      (l?'<button data-share="'+esc(m.id)+'" title="Pôr na fila">'+ICON.plus+'</button>':'')+
+      (iHost&&!me?'<button data-kick="'+esc(m.id)+'" title="Remover da sala">'+ICON.x+'</button>':'');
+    return '<div class="item">'+thumb+'<div class="meta"><div class="by" style="margin:0 0 2px">'+(l?avatar(m.id,m.name,16):'')+'<b style="color:var(--text)">'+esc(m.name)+'</b>'+(me?' · você':'')+(m.host?' · criou a sala':'')+'</div>'+line+'</div>'+
+      (acts?'<div class="acts">'+acts+'</div>':'')+'</div>';
   }).join("") || '<div class="empty">Ninguém aqui ainda.</div>';
+  L.querySelectorAll("[data-kick]").forEach(b=>b.onclick=()=>{
+    const m=S.room.members.find(x=>x.id===b.dataset.kick);
+    if(m && confirm("Remover "+m.name+" da sala?")) send({type:"kick", id:m.id});
+  });
   L.querySelectorAll("[data-share]").forEach(b=>b.onclick=()=>send({type:"add", member:b.dataset.share}));
   L.querySelectorAll("[data-open]").forEach(b=>b.onclick=()=>{
     const m=S.room.members.find(x=>x.id===b.dataset.open); if(!m) return;
