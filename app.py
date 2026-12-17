@@ -29,6 +29,7 @@ from nowplaying import NowPlaying
 from resolver import Resolver
 from room import Room, make_img_proxy, new_code, sniff_image
 from tunnel import Tunnel
+import update
 from upnp import PortMapping, is_public_ip
 
 HERE = Path(__file__).parent
@@ -54,7 +55,7 @@ DEFAULTS = {
 OPEN_HOSTS = {
     "open.spotify.com", "music.youtube.com", "www.youtube.com", "youtube.com",
     "m.youtube.com", "song.link", "album.link", "music.apple.com",
-    "www.deezer.com", "deezer.com",
+    "www.deezer.com", "deezer.com", "github.com",
 }
 SPOTIFY_URI = re.compile(r"^spotify:(track|album|playlist|artist|search):[A-Za-z0-9%:+._-]+$")
 
@@ -123,6 +124,7 @@ def open_link(url: str) -> None:
 class Agent:
     def __init__(self, port: int) -> None:
         self.port = port
+        self.win_proc: subprocess.Popen | None = None
         self.cfg = load_config()
         self.np = NowPlaying()
         self.resolver = Resolver()
@@ -154,7 +156,33 @@ class Agent:
             "config": self.cfg,
             "hosting": self.hosting,
             "nowplaying": {"available": self.np.available, "error": self.np.error},
+            "version": update.VERSION,
         })
+
+    async def update_check(self, request: web.Request) -> web.Response:
+        return web.json_response(await update.check())
+
+    async def update_apply(self, request: web.Request) -> web.Response:
+        self._check(request)
+        info = await update.check()
+        if not (info["newer"] and info["can_update"]):
+            return web.json_response({"ok": False, "error": "Nada para atualizar por aqui."})
+        try:
+            new_dir = await update.download(info["url"])
+        except Exception as e:
+            return web.json_response({"ok": False, "error": f"Não deu para baixar a atualização: {e}"})
+        update.launch_swap(new_dir, APP_DIR, os.getpid())
+        asyncio.get_running_loop().call_later(1.0, lambda: asyncio.ensure_future(self._quit()))
+        return web.json_response({"ok": True, "version": info["latest"]})
+
+    async def _quit(self) -> None:
+        """Leave so the updater can replace our files; it opens the new version."""
+        try:
+            await self.shutdown()
+        finally:
+            if self.win_proc:  # our own app window (its own browser profile)
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.win_proc.pid)], capture_output=True)
+            os._exit(0)
 
     async def set_config(self, request: web.Request) -> web.Response:
         self._check(request)
@@ -327,6 +355,8 @@ class Agent:
         app.router.add_get("/api/cover/local", self.local_cover)
         app.router.add_post("/api/control", self.control)
         app.router.add_post("/api/window", self.window)
+        app.router.add_get("/api/update", self.update_check)
+        app.router.add_post("/api/update", self.update_apply)
         app.router.add_post("/api/volume", self.volume)
         app.router.add_get("/api/img", make_img_proxy(self.resolver))
         return app
@@ -486,7 +516,7 @@ async def run(args) -> None:
     if not agent.np.available:
         print("Aviso:", agent.np.error)
     try:
-        proc = None if args.no_window else open_window(url)
+        proc = agent.win_proc = None if args.no_window else open_window(url)
         started = time.time()
         if proc:
             await asyncio.to_thread(proc.wait)
@@ -508,7 +538,14 @@ def main() -> None:
     ap.add_argument("--port", type=int, default=LOCAL_PORT)
     ap.add_argument("--sem-janela", dest="no_window", action="store_true",
                     help="não abrir a janela (use o navegador)")
-    args = ap.parse_args()
+    ap.add_argument("--finish-update", nargs=2, metavar=("PASTA", "PID"), help=argparse.SUPPRESS)
+    args, rest = ap.parse_known_args()
+    if args.finish_update:
+        update.finish(args.finish_update[0], int(args.finish_update[1]),
+                      rest + (["--port", str(args.port)] if args.port != LOCAL_PORT else []) + (["--sem-janela"] if args.no_window else []))
+        return
+    if rest:
+        ap.error("opção desconhecida: " + " ".join(rest))
     try:
         asyncio.run(run(args))
     except KeyboardInterrupt:

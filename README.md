@@ -6,6 +6,8 @@ Um cria a sala e manda um código; o outro cola o código e entra, de qualquer c
 
 **Baixar:** [Synko.zip na última versão](https://github.com/IsmarWolf/Wolfs-Synko/releases/latest). Extraia a pasta e abra o `Synko.exe` dentro dela (não precisa instalar Python).
 
+**Atualizar:** a partir da 1.5, quando sai uma versão nova o app mostra um aviso no topo; clique em **Atualizar** e ele baixa, fecha e abre de novo já atualizado, com as suas configurações. Quem tem a 1.4 ou anterior baixa o zip uma última vez e extrai por cima da pasta antiga.
+
 <img src="tela.png" alt="Tela do Synko tocando Blinding Lights na sala, com capa, barra de tempo, controles, volume e a fila" width="360">
 
 ## Rodar pelo código (Windows, com Python)

@@ -181,10 +181,17 @@
   .who .kick{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
   .who .kick:hover{color:var(--danger)}
   .who .kick svg{width:12px;height:12px}
+  #updBar{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:60;display:flex;align-items:center;gap:10px;
+    background:#1c1c1a;border:1px solid var(--accent);border-radius:99px;padding:6px 8px 6px 16px;font-size:13px;max-width:calc(100% - 20px);box-shadow:0 6px 24px rgba(0,0,0,.4)}
+  #updBar.hidden{display:none}
+  #updBtn{background:var(--accent);color:#06201a;font-weight:700;border-radius:99px;padding:6px 14px;white-space:nowrap}
+  #updBtn:disabled{opacity:.6}
+  #updX{color:var(--muted);padding:4px 6px}
 </style>
 </head>
 <body>
 <div id="bg"></div>
+<div id="updBar" class="hidden"><span id="updText"></span><button id="updBtn">Atualizar</button><button id="updX" title="Agora não">✕</button></div>
 
 <!-- ======================= SETUP ======================= -->
 <main id="setup" class="screen">
@@ -458,6 +465,21 @@ function setTint(r,g,b){
 }
 
 /* ---------------- boot ---------------- */
+/* a newer Synko on GitHub: one click downloads it, swaps the files (settings stay) and reopens */
+async function checkUpdate(){
+  let u; try{ u=await (await fetch("/api/update")).json(); }catch{ return; }
+  if(!u.newer) return;
+  $("updText").textContent="Synko "+u.latest+" disponível (você tem a "+u.current+").";
+  if(!u.can_update) $("updBtn").textContent="Baixar";
+  $("updBar").classList.remove("hidden");
+  $("updX").onclick=()=>$("updBar").classList.add("hidden");
+  $("updBtn").onclick=async()=>{
+    if(!u.can_update){ api("/api/open",{url:"https://github.com/IsmarWolf/Wolfs-Synko/releases/latest"}); return; }
+    $("updBtn").disabled=true; $("updText").textContent="Baixando a "+u.latest+"... o app fecha e abre de novo sozinho.";
+    const r=await api("/api/update");
+    if(!r.ok){ $("updText").textContent=r.error||"Não deu para atualizar."; $("updBtn").disabled=false; }
+  };
+}
 async function boot(){
   try{
     const r=await fetch("/api/info"); if(!r.ok) throw 0; const info=await r.json();
@@ -465,7 +487,7 @@ async function boot(){
     $("npHint").textContent = info.nowplaying.available
       ? "O app vê sozinho o que toca no Spotify ou no YouTube Music deste PC."
       : (info.nowplaying.error||"Não consigo ler o que está tocando neste PC.");
-    connectLocal();
+    connectLocal(); checkUpdate();
   }catch{
     S.mode="web";
     try{ Object.assign(S.cfg, JSON.parse(localStorage.getItem("mj_cfg")||"{}")); }catch{}
