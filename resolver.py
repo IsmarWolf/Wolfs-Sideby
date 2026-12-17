@@ -264,7 +264,11 @@ class Resolver:
         queries.append(f"{title} {artist}".strip())
         best = None
         for q in queries:
-            data = await self._get_json("https://api.deezer.com/search", {"q": q, "limit": 10})
+            for wait in (2, 3, 0):  # over 50 searches in 5 s (a playlist) Deezer answers 200 with an "error"
+                data = await self._get_json("https://api.deezer.com/search", {"q": q, "limit": 10})
+                if isinstance(data, dict) and "error" not in data:
+                    break
+                await asyncio.sleep(wait)
             if not isinstance(data, dict):
                 continue
             for r in data.get("data") or []:
@@ -320,7 +324,10 @@ class Resolver:
         track["links"] = await self._links(track["title"], track["artist"])
         if best and best.get("url"):
             track["links"]["deezer" if "deezer" in best["url"] else "apple"] = best["url"]
-        self._store(key, track)
+        if not track["artwork"]:
+            track["artwork"] = yt_thumb(track["links"].get("youtube"))
+        if best:  # a miss may be a catalog that was down: look again next time
+            self._store(key, track)
         return dict(track)
 
     async def from_link(self, url: str) -> dict | None:
@@ -347,9 +354,10 @@ class Resolver:
                 track["links"]["youtube_music"] = url  # the exact video pasted, not a search match
             elif "youtube.com" in host:
                 track["links"]["youtube"] = url
-            if not track.get("artwork"):
-                track["artwork"] = yt_thumb(url)
-        self._store(key, track)
+            if not track["found"]:  # the pasted video's own image, not a search match's
+                track["artwork"] = yt_thumb(url) or track.get("artwork")
+            if track["found"]:
+                self._store(key, track)
         return dict(track) if track else None
 
     async def _oembed(self, url: str) -> tuple[str, str]:

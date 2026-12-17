@@ -80,11 +80,11 @@ def sniff_image(data: bytes) -> str | None:
 
 
 async def _with_cover(coro, cover_key: str | None):
-    """Use the art from the sharer's PC when the catalog has none."""
+    """Use the art from the sharer's PC when the catalog doesn't have the song."""
     track = await coro
     if track:
         track = dict(track)
-        if not track.get("artwork") and cover_key:
+        if cover_key and not (track.get("found") and track.get("artwork")):
             track["artwork"] = "cover:" + cover_key
     return track
 
@@ -327,7 +327,7 @@ class Room:
         # still the same song? (the dict may have been replaced to add a cover)
         now = m.listening
         if now and now.get("title") == lst.get("title") and now.get("artist") == lst.get("artist"):
-            if tr and not tr.get("artwork") and now.get("cover"):
+            if tr and now.get("cover") and not (tr.get("found") and tr.get("artwork")):
                 tr = dict(tr, artwork="cover:" + now["cover"])
             m.track = tr
             await self.broadcast()
@@ -443,7 +443,7 @@ class Room:
                 self.covers.popitem(last=False)
             if m.listening is not None and msg.get("key") == key and m.listening.get("cover") != key:
                 m.listening = dict(m.listening, cover=key)
-                if m.track and not m.track.get("artwork"):
+                if m.track and not (m.track.get("found") and m.track.get("artwork")):
                     m.track = dict(m.track, artwork="cover:" + key)
                 await self.broadcast()
 
