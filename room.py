@@ -129,6 +129,7 @@ class Room:
         self._seq = 0
         self._timer: asyncio.Task | None = None
         self._bg: set[asyncio.Task] = set()
+        self._announce: dict[str, str] = {}  # item id -> who added it, toasted once its name is known
         self.covers: "OrderedDict[str, tuple[str, bytes]]" = OrderedDict()
 
     # ---------- helpers ----------
@@ -279,6 +280,37 @@ class Room:
             self.current.update(track=track, status=item["status"], label=item["label"])
             self._arm_timer()
         await self.broadcast()
+        who = self._announce.pop(item["id"], None)
+        if who:
+            await self.toast(f"{who} adicionou: {item['label']}")
+
+    async def _add_playlist(self, m: Member, url: str) -> None:
+        room_left = MAX_QUEUE - len(self.queue)
+        await self.toast("Lendo a playlist...", m)
+        songs = await self.resolver.from_playlist(url, min(room_left, 100))
+        if not songs:
+            await self.toast("Não deu para ler essa playlist (ela precisa ser pública).", m)
+            return
+        added = 0
+        gate = asyncio.Semaphore(4)  # don't fire 100 searches at once
+
+        async def one(query):
+            async with gate:
+                return await self.resolver.from_query(query)
+
+        for label, query in songs:
+            if self._duplicate(None, label):
+                continue
+            item = self._new_item(m, None, label)
+            self.queue.append(item)
+            added += 1
+            if not self.current:
+                self.queue.remove(item)
+                await self._start(item)
+                item = self.current
+            self._spawn(self._resolve_item(item, one(query)))
+        await self.broadcast()
+        await self.toast(f"{m.name} adicionou {added} músicas de uma playlist.")
 
     async def _resolve_member(self, m: Member) -> None:
         lst = m.listening
@@ -348,6 +380,9 @@ class Room:
                 text = str(msg.get("text") or "").strip()[:300]
                 if not text:
                     return
+                if self.resolver.playlist_url(text):
+                    await self._add_playlist(m, text)
+                    return
                 if self._duplicate(None, text):
                     await self.toast("Essa música já está na fila.", m)
                     return
@@ -364,7 +399,10 @@ class Room:
                 self._spawn(self._resolve_item(item, coro))
             if msg.get("auto"):
                 return
-            await self.toast(f"{m.name} adicionou: {item['label']}")
+            if item.get("status") == "resolving":
+                self._announce[item["id"]] = m.name  # a pasted link: say the song's name once it is known
+            else:
+                await self.toast(f"{m.name} adicionou: {item['label']}")
 
         elif t == "remove":
             self.queue = [i for i in self.queue if i["id"] != msg.get("id")]
@@ -448,6 +486,7 @@ class Room:
                 item["status"] = old.get("status", "ok")
                 self.queue.append(item)
                 await self.broadcast()
+                await self.toast(f"{m.name} adicionou de novo: {item['label']}")
 
         elif t == "roundrobin":
             self.roundrobin = bool(msg.get("on"))

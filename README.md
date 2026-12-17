@@ -27,8 +27,8 @@ A tela principal é parecida com a de "tocando agora" de um app de música:
 - **Botão branco grande**: se a música da sala já está tocando no seu PC, pausa e volta a tocar. Se não, abre ela no seu player.
 - **⏮ / ⏭**: volta para a anterior ou pula para a próxima da fila, para todo mundo.
 - **Revezar** (ícone à esquerda): a fila toca uma música de cada pessoa, na vez de cada um.
-- **Ouvir junto** (fone, à direita): quando a música da sala troca, ela abre sozinha no seu Spotify ou YT Music. Quando acaba no seu player, a sala passa para a próxima.
-- **Fila da sala** (embaixo): abre a fila. Cole um link do Spotify ou do YouTube Music, ou escreva `música - artista`. Na aba **Agora ouvindo** você vê o que cada um toca e põe na fila com **+**. Em **Já tocou** fica o histórico.
+- **Synkronizar** (fone, à direita): quando a música da sala troca, ela abre sozinha no seu Spotify ou YT Music. Quando acaba no seu player, a sala passa para a próxima.
+- **Fila da sala** (embaixo): abre a fila. Cole um link do Spotify ou do YouTube Music, um link de playlist (YouTube, YT Music ou Spotify, pública; também álbum do Spotify) para pôr todas as músicas dela na fila, ou escreva `música - artista`. Na aba **Na sala** você vê quem está na sala e o que cada um toca (quem ouve a mesma música fica numa linha só); se alguém estiver ouvindo outra coisa, o **+** põe essa música na fila. Em **Já tocou** fica o histórico, com **na fila** nas que já voltaram para a fila.
 - **Pôr a minha na fila / Tocar para a sala**: manda a música que você está ouvindo para a sala.
 - **Mini player** (ícone no topo ou no menu ⋮): a janela vira uma barrinha com capa e botões que fica por cima das outras janelas. A seta volta ao tamanho normal.
 - No menu **⋮**: convite, trocar entre Spotify e YT Music, mini player e sair (ou fechar a sala, se você criou).
@@ -56,7 +56,7 @@ O código do convite leva o endereço do túnel e os IPs do seu PC. Só entra qu
 ## Limites que você pode notar
 
 - **Spotify**: o app abre a música certa no Spotify, mas às vezes você precisa apertar o play.
-- **Tocar junto**: com **Ouvir junto** ligado, todo mundo fica na mesma música e no mesmo ponto. Pausar, pular, voltar e clicar na barra valem para a sala toda. Se o player de alguém se adiantar ou atrasar mais de uns 2 s, o app corrige sozinho.
+- **Tocar junto**: com **Synkronizar** ligado, todo mundo fica na mesma música e no mesmo ponto. Pausar, pular, voltar e clicar na barra valem para a sala toda. Se o player de alguém se adiantar ou atrasar mais de uns 2 s, o app corrige sozinho.
 - **Anúncios**: com YouTube Premium ou Spotify Premium não aparecem. Entre uma vez na sua conta do YouTube **na aba de música que o app abre** (ela é separada do seu navegador). Sem Premium, o app pula o anúncio quando o YouTube deixa e, quando ele acaba, leva você para o ponto em que a sala está (você perde só o trecho do anúncio, e a sala não espera).
 - **YouTube Music**: a música toca dentro da própria janela do Synko, sem abrir aba nenhuma. Se um vídeo não puder tocar fora do YouTube, o app abre no seu navegador padrão. Para não ter anúncio, use uma vez o menu ⋮ → **Entrar no YouTube Premium** (o player do app tem um login próprio, separado do seu navegador).
 - **Volume**: a barrinha embaixo dos botões muda só o seu volume, não o dos outros. Com Spotify ou navegador, ela muda o volume desse programa no misturador do Windows.

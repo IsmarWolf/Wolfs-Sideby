@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import difflib
+import json
 import re
 import time
 import unicodedata
@@ -84,6 +85,16 @@ def search_links(title: str, artist: str) -> dict:
         "spotify": "https://open.spotify.com/search/" + up.quote(q),
         "youtube_music": "https://music.youtube.com/search?q=" + up.quote_plus(q),
     }
+
+
+_COMPILATION = re.compile(r"soundtrack|trilha sonora|colonna sonora|banda sonora|\bost\b|original motion picture|"
+                          r"\bhits\b|greatest|best of|o melhor d|compilation|cole[cç][aã]o|ao vivo|live at", re.I)
+_YT_NOISE = re.compile(r"\s*[\(\[][^\)\]]*(official|video|audio|lyric|visualizer|clipe|oficial|hd|4k)[^\)\]]*[\)\]]", re.I)
+
+
+def yt_thumb(url: str | None) -> str | None:
+    m = re.search(r"[?&]v=([\w-]{6,})", url or "")
+    return f"https://i.ytimg.com/vi/{m.group(1)}/hqdefault.jpg" if m else None
 
 
 LINK_RE = re.compile(r"https?://\S+", re.I)
@@ -214,7 +225,14 @@ class Resolver:
     # ---------- catalog search ----------
     @staticmethod
     def _score(c: dict, title: str, artist: str) -> float:
-        return 0.65 * similar(c["title"], title) + 0.35 * artist_match(c["artist"], artist)
+        s = 0.65 * similar(c["title"], title) + 0.35 * artist_match(c["artist"], artist)
+        # a soundtrack/compilation copy of the song has the wrong cover: prefer the artist's own album
+        if c.get("compilation") or _COMPILATION.search(c.get("album") or ""):
+            s -= 0.1
+        # "(Remix)", "(Ao Vivo)"... that the query didn't ask for: another version of the song
+        if re.search(r"[\(\[]", c["title"]) and not re.search(r"[\(\[]", title):
+            s -= 0.05
+        return s
 
     async def _itunes(self, title: str, artist: str):
         data = await self._get_json(
@@ -232,6 +250,7 @@ class Resolver:
                 "artwork": (r.get("artworkUrl100") or "").replace("100x100", "300x300") or None,
                 "duration": (r.get("trackTimeMillis") or 0) / 1000 or None,
                 "url": r.get("trackViewUrl"),
+                "compilation": (r.get("collectionArtistName") or "").lower() in ("various artists", "vários artistas"),
             }
             c["score"] = self._score(c, title, artist)
             if not best or c["score"] > best["score"]:
@@ -265,14 +284,10 @@ class Resolver:
         return best
 
     async def _find(self, title: str, artist: str):
-        best = None
-        for finder in (self._itunes, self._deezer):
-            c = await finder(title, artist)
-            if c and (not best or c["score"] > best["score"]):
-                best = c
-            if best and best["score"] >= MIN_SCORE:
-                return best
-        return None
+        found = await asyncio.gather(self._itunes(title, artist), self._deezer(title, artist), return_exceptions=True)
+        found = [c for c in found if isinstance(c, dict)]
+        best = max(found, key=lambda c: c["score"], default=None)
+        return best if best and best["score"] >= MIN_SCORE else None
 
     # ---------- public ----------
     async def from_text(self, title: str, artist: str = "", album: str = "") -> dict:
@@ -316,6 +331,7 @@ class Resolver:
             return dict(val) if val else None
         track = None
         title, artist = await self._oembed(url)
+        title = _YT_NOISE.sub("", title).strip()
         if title:
             track = await self.from_text(title, artist)
         if not track and re.search(r"spotify\.com/track/|youtube\.com/watch|youtu\.be/", url):
@@ -328,9 +344,11 @@ class Resolver:
                 track["links"].setdefault("spotify", url)
                 track["links"].setdefault("spotify_uri", "spotify:track:" + url.rstrip("/").split("/")[-1])
             elif "music.youtube.com" in host:
-                track["links"].setdefault("youtube_music", url)
+                track["links"]["youtube_music"] = url  # the exact video pasted, not a search match
             elif "youtube.com" in host:
-                track["links"].setdefault("youtube", url)
+                track["links"]["youtube"] = url
+            if not track.get("artwork"):
+                track["artwork"] = yt_thumb(url)
         self._store(key, track)
         return dict(track) if track else None
 
@@ -351,6 +369,71 @@ class Resolver:
                     return t, a
                 return title, author
         return "", ""
+
+    # ---------- playlists ----------
+    @staticmethod
+    def playlist_url(text: str) -> str | None:
+        m = LINK_RE.search(text or "")
+        url = m.group(0) if m else ""
+        if re.search(r"youtube\.com/playlist\?", url) or re.search(r"spotify\.com/(intl-[\w-]+/)?(playlist|album)/", url):
+            return url
+        return None
+
+    async def from_playlist(self, url: str, limit: int) -> list[tuple[str, str]]:
+        """Songs of a YouTube/YT Music playlist or a Spotify playlist/album, as (label, query) pairs:
+        query is the exact video link for YouTube, 'title - artist' for Spotify."""
+        out: list[tuple[str, str]] = []
+        if "youtube.com" in url:
+            lst = up.parse_qs(up.urlparse(url).query).get("list", [""])[0]
+            html = await self._get_text("https://www.youtube.com/playlist", {"list": lst})
+            m = re.search(r"var ytInitialData = (\{.*?\});</script>", html)
+            if not m:
+                return out
+
+            def walk(o):
+                if isinstance(o, dict):
+                    v = o.get("lockupViewModel") or o.get("playlistVideoRenderer")
+                    if isinstance(v, dict):
+                        vid = v.get("contentId") or v.get("videoId")
+                        t = (v.get("metadata", {}).get("lockupMetadataViewModel", {}).get("title", {}).get("content")
+                             or "".join(r.get("text", "") for r in v.get("title", {}).get("runs", [])))
+                        if vid and t and len(out) < limit:
+                            out.append((_YT_NOISE.sub("", t).strip(), f"https://music.youtube.com/watch?v={vid}"))
+                        return
+                    for x in o.values():
+                        walk(x)
+                elif isinstance(o, list):
+                    for x in o:
+                        walk(x)
+
+            walk(json.loads(m.group(1)))
+        else:
+            kind, sid = re.search(r"/(playlist|album)/([\w]+)", url).groups()
+            html = await self._get_text(f"https://open.spotify.com/embed/{kind}/{sid}", {})
+            m = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', html)
+            if not m:
+                return out
+
+            def tracks(o):
+                if isinstance(o, dict):
+                    if isinstance(o.get("trackList"), list):
+                        return o["trackList"]
+                    for x in o.values():
+                        r = tracks(x)
+                        if r:
+                            return r
+                elif isinstance(o, list):
+                    for x in o:
+                        r = tracks(x)
+                        if r:
+                            return r
+                return None
+
+            for t in (tracks(json.loads(m.group(1))) or [])[:limit]:
+                label = f'{t.get("title", "")} - {t.get("subtitle", "")}'.replace("\xa0", " ").strip(" -")
+                if label:
+                    out.append((label, label))
+        return out
 
     async def from_query(self, text: str) -> dict | None:
         """Text typed in the 'add' box: a link, 'song - artist' or just a name."""

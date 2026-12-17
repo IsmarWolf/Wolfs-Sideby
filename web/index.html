@@ -176,6 +176,11 @@
   #toast.show{opacity:1;transform:translate(-50%,0)}
   body.is-mini #toast{bottom:6px;padding:6px 12px;font-size:12px;max-width:94%}
   @media (max-height:640px){ .ctl.play{width:62px;height:62px} .title-row h1{font-size:22px} .artist{font-size:15px} }
+  .tag{font-size:11px;font-weight:600;color:var(--accent);border:1px solid var(--accent);border-radius:99px;padding:3px 9px;white-space:nowrap}
+  .who{display:inline-flex;align-items:center;gap:5px}
+  .who .kick{width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;color:var(--muted)}
+  .who .kick:hover{color:var(--danger)}
+  .who .kick svg{width:12px;height:12px}
 </style>
 </head>
 <body>
@@ -247,7 +252,7 @@
       <button class="ctl play" id="playBtn" title="Tocar"><span id="playIcon"></span></button>
       <button class="ctl" id="nextBtn" title="Próxima da fila">
         <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><rect x="17.4" y="5" width="2.6" height="14" rx="1"/><path d="M4 5.8v12.4a1 1 0 0 0 1.5.86L15.6 13a1.2 1.2 0 0 0 0-2L5.5 4.94A1 1 0 0 0 4 5.8z"/></svg></button>
-      <button class="ctl small" id="listenBtn" title="Ouvir junto: abre a música da sala sozinho">
+      <button class="ctl small" id="listenBtn" title="Synkronizar: toca a música da sala junto com todo mundo">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg></button>
     </div>
     <label title="Seu volume (só no seu PC)" style="display:flex;align-items:center;gap:10px;margin:6px 8px 0;opacity:.85">
@@ -281,7 +286,7 @@
     </div>
   </div>
   <div class="sheet-body" id="tab-queue">
-    <div class="addrow"><input id="addInput" placeholder="Link do Spotify/YT Music ou música - artista" autocomplete="off">
+    <div class="addrow"><input id="addInput" placeholder="Música - artista, link de música ou de playlist" autocomplete="off">
       <button id="addBtn" title="Adicionar"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
     <div id="queueList"></div>
   </div>
@@ -758,7 +763,7 @@ $("nextBtn").onclick=$("miniNext").onclick=()=>send({type:"skip"});
 $("prevBtn").onclick=$("miniPrev").onclick=()=>send({type:"back"});
 $("rrBtn").onclick=()=>{ const on=!(S.room&&S.room.roundrobin); send({type:"roundrobin", on}); toast(on?"Revezar ligado: toca uma música de cada pessoa.":"Revezar desligado: a fila segue a ordem."); };
 $("listenBtn").onclick=()=>{ const on=!S.cfg.listen_along; saveCfg({listen_along:on}); renderControls();
-  toast(on?"Ouvir junto ligado: a música da sala abre sozinha no seu "+svcName(S.cfg.service)+".":"Ouvir junto desligado.");
+  toast(on?"Synkronizar ligado: a música da sala toca junto no seu "+svcName(S.cfg.service)+".":"Synkronizar desligado.");
   if(on){ S.openedFor=null; maybeOpenCurrent(); } else embedStop(); };
 $("playBtn").onclick=$("miniPlay").onclick=playPressed;
 $("titleOpen").onclick=()=>{ const t=shownTrack(); if(t) openTrack(t.track || {search:searchFromLabel(t.title+" "+t.artist)}); };
@@ -974,18 +979,28 @@ function renderPeople(){
   const list=[...S.room.members].sort((a,b)=>(a.id===S.me?-1:b.id===S.me?1:0));
   const L=$("peopleList");
   const iHost=!!(S.room.members.find(x=>x.id===S.me)||{}).host;
-  L.innerHTML = list.map(m=>{
-    const me=m.id===S.me;
-    const l = me && S.mode==="app" ? S.local : m.listening;
+  // people hearing the same song share one row: the room usually plays one song for everyone
+  const groups=[], byKey={};
+  for(const m of list){
+    const me=m.id===S.me, l = me && S.mode==="app" ? S.local : m.listening;
+    const key = l ? (l.title+"|"+(l.artist||"")).toLowerCase() : "p:"+m.id;
+    if(!byKey[key]){ byKey[key]={l, people:[], m}; groups.push(byKey[key]); }
+    byKey[key].people.push(m);
+  }
+  const who=(m)=>{ const me=m.id===S.me;
+    return '<span class="who">'+avatar(m.id,m.name,16)+'<b style="color:var(--text)">'+esc(m.name)+'</b>'+(me?' · você':'')+(m.host?' · criou a sala':'')+
+      (iHost&&!me?' <button class="kick" data-kick="'+esc(m.id)+'" title="Remover '+esc(m.name)+' da sala">'+ICON.x+'</button>':'')+'</span>'; };
+  L.innerHTML = groups.map(g=>{
+    const {l, m}=g, me=m.id===S.me;
     let art = m.track && m.track.artwork;
     if(!art && l && l.cover) art = me && S.mode==="app" ? "local:"+l.cover : "cover:"+l.cover;
     const thumb = l ? '<div class="thumb">'+thumbHtml(art, l.title)+'</div>' : '<div class="thumb round">'+avatar(m.id,m.name,40)+'</div>';
     const line = l ? '<div class="t">'+(l.playing?'<span class="eq"><i></i><i></i><i></i></span>':'')+esc(l.title)+'</div><div class="a">'+esc(l.artist||"")+'</div>'
                    : '<div class="a">'+(m.kind==="web"?"Entrou pelo navegador":"Nada tocando agora")+'</div>';
+    const cur=S.room.current, inRoom = l && cur && cur.track && (cur.track.title||"").toLowerCase()===(l.title||"").toLowerCase();
     const acts=(l&&!me?'<button data-open="'+esc(m.id)+'" title="Abrir no meu app">'+ICON.open+'</button>':'')+
-      (l?'<button data-share="'+esc(m.id)+'" title="Pôr na fila">'+ICON.plus+'</button>':'')+
-      (iHost&&!me?'<button data-kick="'+esc(m.id)+'" title="Remover da sala">'+ICON.x+'</button>':'');
-    return '<div class="item">'+thumb+'<div class="meta"><div class="by" style="margin:0 0 2px">'+(l?avatar(m.id,m.name,16):'')+'<b style="color:var(--text)">'+esc(m.name)+'</b>'+(me?' · você':'')+(m.host?' · criou a sala':'')+'</div>'+line+'</div>'+
+      (l&&!inRoom?'<button data-share="'+esc(m.id)+'" title="Tocar essa na sala (entra na fila)">'+ICON.plus+'</button>':'');
+    return '<div class="item">'+thumb+'<div class="meta"><div class="by" style="margin:0 0 2px;flex-wrap:wrap;gap:4px 10px">'+g.people.map(who).join("")+'</div>'+line+'</div>'+
       (acts?'<div class="acts">'+acts+'</div>':'')+'</div>';
   }).join("") || '<div class="empty">Ninguém aqui ainda.</div>';
   L.querySelectorAll("[data-kick]").forEach(b=>b.onclick=()=>{
@@ -1001,8 +1016,10 @@ function renderPeople(){
 function renderHistory(){
   if(!S.room) return;
   const L=$("historyList");
-  L.innerHTML = S.room.history.map(it=>itemRow(it,{acts:
-    '<button data-hopen="'+esc(it.id)+'" title="Abrir">'+ICON.open+'</button><button data-again="'+esc(it.id)+'" title="Pôr de novo na fila">'+ICON.plus+'</button>'})).join("")
+  const queued=new Set(S.room.queue.map(q=>q.label.toLowerCase()));
+  L.innerHTML = S.room.history.map(it=>itemRow(it,{acts: queued.has(it.label.toLowerCase())
+    ? '<span class="tag">na fila</span>'
+    : '<button data-hopen="'+esc(it.id)+'" title="Abrir">'+ICON.open+'</button><button data-again="'+esc(it.id)+'" title="Pôr de novo na fila">'+ICON.plus+'</button>'})).join("")
     || '<div class="empty">Nada tocou ainda.</div>';
   L.querySelectorAll("[data-again]").forEach(b=>b.onclick=()=>send({type:"replay", id:b.dataset.again}));
   L.querySelectorAll("[data-hopen]").forEach(b=>b.onclick=()=>{
