@@ -248,9 +248,8 @@ class Agent:
         self._check(request)
         data = await request.json()
         port = int(data.get("port") or self.cfg["host_port"])
-        if port in BROWSER_BLOCKED or not 1024 <= port <= 65535:
-            free = next(p for p in range(5050, 5150) if p not in BROWSER_BLOCKED and not port_in_use(p))
-            return web.json_response({"ok": False, "port_busy": True, "suggest": free,
+        if not port_ok(port):
+            return web.json_response({"ok": False, "port_busy": True, "suggest": free_port(5050),
                                       "error": f"Os navegadores bloqueiam a porta {port}."}, status=400)
         use_upnp = bool(data.get("upnp", False))
         if self.hosting:
@@ -263,8 +262,7 @@ class Agent:
         except OSError:
             await self.room_runner.cleanup()
             self.room = self.room_runner = None
-            free = next((p for p in range(port + 1, port + 50) if p not in BROWSER_BLOCKED and not port_in_use(p)), None)
-            return web.json_response({"ok": False, "port_busy": True, "suggest": free,
+            return web.json_response({"ok": False, "port_busy": True, "suggest": free_port(port + 1),
                                       "error": f"A porta {port} já está em uso por outro programa."}, status=400)
         self.cfg.update(host_port=port, upnp=use_upnp)
         save_config(self.cfg)
@@ -497,7 +495,42 @@ def port_in_use(port: int) -> bool:
         return s.connect_ex(("127.0.0.1", port)) == 0
 
 
+def port_ok(port: int) -> bool:
+    return 1024 <= port <= 65535 and port not in BROWSER_BLOCKED
+
+
+def free_port(start: int) -> int:
+    return next(p for p in (*range(start, start + 100), *range(5050, 5150)) if port_ok(p) and not port_in_use(p))
+
+
+def start_menu_shortcut() -> None:
+    """Put Sideby in the Start menu so Windows search finds it. Rewritten on every start, so it
+    follows the .exe when the folder moves or an update replaces it."""
+    if sys.platform != "win32" or not getattr(sys, "frozen", False):
+        return
+    try:
+        import ctypes
+        import comtypes
+        from comtypes.persist import IPersistFile
+        from comtypes.shelllink import IShellLinkW, ShellLink
+        exe = Path(sys.executable)
+        programs = ctypes.create_unicode_buffer(260)
+        ctypes.windll.shell32.SHGetFolderPathW(None, 2, None, 0, programs)  # 2 = CSIDL_PROGRAMS
+        comtypes.CoInitialize()
+        link = comtypes.CoCreateInstance(ShellLink._reg_clsid_, interface=IShellLinkW)
+        link.SetPath(str(exe))
+        link.SetWorkingDirectory(str(exe.parent))
+        link.SetDescription("Ouvir música junto com amigos")
+        link.SetIconLocation(str(exe), 0)  # sideby.ico, embedded in the .exe
+        link.QueryInterface(IPersistFile).Save(os.path.join(programs.value, "Sideby.lnk"), True)
+    except Exception as e:  # the app works without it
+        print("Aviso: atalho do menu Iniciar:", e)
+
+
 async def run(args) -> None:
+    await asyncio.to_thread(start_menu_shortcut)
+    if not port_ok(args.port):  # e.g. --port 1: the window would only show ERR_UNSAFE_PORT
+        args.port = LOCAL_PORT
     # "localhost", not 127.0.0.1: YouTube refuses to embed licensed music on an IP origin
     url = f"http://localhost:{args.port}/"
     if port_in_use(args.port):
@@ -507,7 +540,7 @@ async def run(args) -> None:
                 open_window(url)
             return
         # another program took our port: use the next free one
-        args.port = next(p for p in range(args.port + 1, args.port + 100) if p not in BROWSER_BLOCKED and not port_in_use(p))
+        args.port = free_port(args.port + 1)
         url = f"http://localhost:{args.port}/"
     agent = Agent(args.port)
     runner = web.AppRunner(agent.make_app())

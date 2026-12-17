@@ -12,7 +12,7 @@ from pathlib import Path
 
 import aiohttp
 
-VERSION = "1.6"
+VERSION = "1.7"
 REPO = "IsmarWolf/Wolfs-Sideby"
 ASSET = "Sideby.zip"
 

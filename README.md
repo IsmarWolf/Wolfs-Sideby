@@ -4,7 +4,7 @@ App para Windows para ouvir música junto com amigos, sincronizado: todo mundo n
 
 Um cria a sala e manda um código; o outro cola o código e entra, de qualquer cidade, sem abrir portas no roteador. A fila é de todos, pausar e pular vale para a sala, e quem ficar atrasado é corrigido sozinho. Quem usa Spotify ouve no Spotify, quem usa YouTube Music ouve dentro do próprio app: o Sideby converte o link.
 
-**Baixar:** [Sideby.zip na última versão](https://github.com/IsmarWolf/Wolfs-Sideby/releases/latest). Extraia a pasta e abra o `Sideby.exe` dentro dela (não precisa instalar Python).
+**Baixar:** [Sideby.zip na última versão](https://github.com/IsmarWolf/Wolfs-Sideby/releases/latest). Extraia a pasta e abra o `Sideby.exe` dentro dela (não precisa instalar Python). Depois da primeira vez, é só digitar **Sideby** no menu Iniciar: o app cria o atalho sozinho e o corrige se você mudar a pasta de lugar e abrir o `Sideby.exe` de novo.
 
 **Atualizar:** a partir da 1.5, quando sai uma versão nova o app mostra um aviso no topo; clique em **Atualizar** e ele baixa, fecha e abre de novo já atualizado, com as suas configurações. Quem tem a 1.4 ou anterior baixa o zip uma última vez e extrai por cima da pasta antiga.
 
