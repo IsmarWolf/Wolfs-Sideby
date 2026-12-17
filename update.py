@@ -1,4 +1,4 @@
-"""Self-update from the GitHub releases: check the latest version, download Synko.zip and
+"""Self-update from the GitHub releases: check the latest version, download Sideby.zip and
 swap the files after the app closes (a small .bat waits for us to exit). config.json is kept."""
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from pathlib import Path
 
 import aiohttp
 
-VERSION = "1.5"
-REPO = "IsmarWolf/Wolfs-Synko"
-ASSET = "Synko.zip"
+VERSION = "1.6"
+REPO = "IsmarWolf/Wolfs-Sideby"
+ASSET = "Sideby.zip"
 
 
 def _ver(tag: str) -> tuple[int, ...]:
@@ -31,7 +31,7 @@ async def check() -> dict:
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=10)) as s:
             async with s.get(f"https://api.github.com/repos/{REPO}/releases/latest",
-                             headers={"User-Agent": "Synko", "Accept": "application/vnd.github+json"}) as r:
+                             headers={"User-Agent": "Sideby", "Accept": "application/vnd.github+json"}) as r:
                 if r.status != 200:
                     return out
                 data = await r.json()
@@ -44,11 +44,11 @@ async def check() -> dict:
 
 
 async def download(url: str) -> Path:
-    """Download and unpack the release; returns the folder holding the new Synko.exe."""
-    work = Path(tempfile.mkdtemp(prefix="synko-update-"))
+    """Download and unpack the release; returns the folder holding the new Sideby.exe."""
+    work = Path(tempfile.mkdtemp(prefix="sideby-update-"))
     zpath = work / ASSET
     async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=600)) as s:
-        async with s.get(url, headers={"User-Agent": "Synko"}) as r:
+        async with s.get(url, headers={"User-Agent": "Sideby"}) as r:
             r.raise_for_status()
             with open(zpath, "wb") as f:
                 async for chunk in r.content.iter_chunked(1 << 16):
@@ -58,17 +58,17 @@ async def download(url: str) -> Path:
             if not (work / n).resolve().is_relative_to(work.resolve()):
                 raise ValueError("zip inválido")
         z.extractall(work / "new")
-    exe = next((work / "new").rglob("Synko.exe"), None)
+    exe = next((work / "new").rglob("Sideby.exe"), None)
     if not exe:
-        raise ValueError("Synko.exe não está no zip")
+        raise ValueError("Sideby.exe não está no zip")
     return exe.parent
 
 
 def launch_swap(new_dir: Path, app_dir: Path, pid: int) -> None:
-    """Start the NEW Synko.exe in 'finish update' mode: it waits for us to exit, copies itself over
+    """Start the NEW Sideby.exe in 'finish update' mode: it waits for us to exit, copies itself over
     the app folder and opens the updated app."""
     # the old app's own options (e.g. --port) go along, so it reopens the same way
-    subprocess.Popen([str(new_dir / "Synko.exe"), "--finish-update", str(app_dir), str(pid), *sys.argv[1:]],
+    subprocess.Popen([str(new_dir / "Sideby.exe"), "--finish-update", str(app_dir), str(pid), *sys.argv[1:]],
                      creationflags=0x00000008 | 0x00000200, close_fds=True, cwd=str(new_dir))  # detached, own group
 
 
@@ -98,7 +98,7 @@ def finish(app_dir: str, pid: int, args: list[str]) -> None:
             else:
                 raise PermissionError(f"não deu para substituir {rel}")
         print("ok", src, "->", dst, file=log)
-        subprocess.Popen([str(dst / "Synko.exe"), *args], creationflags=0x00000008, close_fds=True, cwd=str(dst))
+        subprocess.Popen([str(dst / "Sideby.exe"), *args], creationflags=0x00000008, close_fds=True, cwd=str(dst))
     except Exception as e:
         print("erro:", repr(e), file=log)
     finally:

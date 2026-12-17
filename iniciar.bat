@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 >nul
-title Synko
+title Sideby
 cd /d "%~dp0"
 
 set "PY="
@@ -18,7 +18,7 @@ if not defined PY (
 
 %PY% -c "import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)"
 if errorlevel 1 (
-  echo O Synko precisa do Python 3.11 ou mais novo.
+  echo O Sideby precisa do Python 3.11 ou mais novo.
   pause
   exit /b 1
 )

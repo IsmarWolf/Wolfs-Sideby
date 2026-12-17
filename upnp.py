@@ -142,7 +142,7 @@ class PortMapping:
                             "NewInternalPort": port,
                             "NewInternalClient": internal,
                             "NewEnabled": 1,
-                            "NewPortMappingDescription": "Synko",
+                            "NewPortMappingDescription": "Sideby",
                             "NewLeaseDuration": lease,
                         })
                         self.url, self.service, self.port = url, service, port

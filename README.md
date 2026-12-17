@@ -1,14 +1,14 @@
-# Synko
+# Sideby
 
 App para Windows para ouvir música junto com amigos, sincronizado: todo mundo na mesma música, no mesmo ponto, cada um no seu Spotify ou YouTube Music.
 
-Um cria a sala e manda um código; o outro cola o código e entra, de qualquer cidade, sem abrir portas no roteador. A fila é de todos, pausar e pular vale para a sala, e quem ficar atrasado é corrigido sozinho. Quem usa Spotify ouve no Spotify, quem usa YouTube Music ouve dentro do próprio app: o Synko converte o link.
+Um cria a sala e manda um código; o outro cola o código e entra, de qualquer cidade, sem abrir portas no roteador. A fila é de todos, pausar e pular vale para a sala, e quem ficar atrasado é corrigido sozinho. Quem usa Spotify ouve no Spotify, quem usa YouTube Music ouve dentro do próprio app: o Sideby converte o link.
 
-**Baixar:** [Synko.zip na última versão](https://github.com/IsmarWolf/Wolfs-Synko/releases/latest). Extraia a pasta e abra o `Synko.exe` dentro dela (não precisa instalar Python).
+**Baixar:** [Sideby.zip na última versão](https://github.com/IsmarWolf/Wolfs-Sideby/releases/latest). Extraia a pasta e abra o `Sideby.exe` dentro dela (não precisa instalar Python).
 
 **Atualizar:** a partir da 1.5, quando sai uma versão nova o app mostra um aviso no topo; clique em **Atualizar** e ele baixa, fecha e abre de novo já atualizado, com as suas configurações. Quem tem a 1.4 ou anterior baixa o zip uma última vez e extrai por cima da pasta antiga.
 
-<img src="tela.png" alt="Tela do Synko tocando Blinding Lights na sala, com capa, barra de tempo, controles, volume e a fila" width="360">
+<img src="tela.png" alt="Tela do Sideby tocando Blinding Lights na sala, com capa, barra de tempo, controles, volume e a fila" width="360">
 
 ## Rodar pelo código (Windows, com Python)
 
@@ -29,7 +29,7 @@ A tela principal é parecida com a de "tocando agora" de um app de música:
 - **Botão branco grande**: se a música da sala já está tocando no seu PC, pausa e volta a tocar. Se não, abre ela no seu player.
 - **⏮ / ⏭**: volta para a anterior ou pula para a próxima da fila, para todo mundo.
 - **Revezar** (ícone à esquerda): a fila toca uma música de cada pessoa, na vez de cada um.
-- **Synkronizar** (fone, à direita): quando a música da sala troca, ela abre sozinha no seu Spotify ou YT Music. Quando acaba no seu player, a sala passa para a próxima.
+- **Sincronizar** (fone, à direita): quando a música da sala troca, ela abre sozinha no seu Spotify ou YT Music. Quando acaba no seu player, a sala passa para a próxima.
 - **Fila da sala** (embaixo): abre a fila. Cole um link do Spotify ou do YouTube Music, um link de playlist (YouTube, YT Music ou Spotify, pública; também álbum do Spotify) para pôr todas as músicas dela na fila, ou escreva `música - artista`. Na aba **Na sala** você vê quem está na sala e o que cada um toca (quem ouve a mesma música fica numa linha só); se alguém estiver ouvindo outra coisa, o **+** põe essa música na fila. Em **Já tocou** fica o histórico, com **na fila** nas que já voltaram para a fila.
 - **Pôr a minha na fila / Tocar para a sala**: manda a música que você está ouvindo para a sala.
 - **Mini player** (ícone no topo ou no menu ⋮): a janela vira uma barrinha com capa e botões que fica por cima das outras janelas. A seta volta ao tamanho normal.
@@ -58,9 +58,9 @@ O código do convite leva o endereço do túnel e os IPs do seu PC. Só entra qu
 ## Limites que você pode notar
 
 - **Spotify**: o app abre a música certa no Spotify, mas às vezes você precisa apertar o play.
-- **Tocar junto**: com **Synkronizar** ligado, todo mundo fica na mesma música e no mesmo ponto. Pausar, pular, voltar e clicar na barra valem para a sala toda. Se o player de alguém se adiantar ou atrasar mais de uns 2 s, o app corrige sozinho.
+- **Tocar junto**: com **Sincronizar** ligado, todo mundo fica na mesma música e no mesmo ponto. Pausar, pular, voltar e clicar na barra valem para a sala toda. Se o player de alguém se adiantar ou atrasar mais de uns 2 s, o app corrige sozinho.
 - **Anúncios**: com YouTube Premium ou Spotify Premium não aparecem. Entre uma vez na sua conta do YouTube **na aba de música que o app abre** (ela é separada do seu navegador). Sem Premium, o app pula o anúncio quando o YouTube deixa e, quando ele acaba, leva você para o ponto em que a sala está (você perde só o trecho do anúncio, e a sala não espera).
-- **YouTube Music**: a música toca dentro da própria janela do Synko, sem abrir aba nenhuma. Se um vídeo não puder tocar fora do YouTube, o app abre no seu navegador padrão. Para não ter anúncio, use uma vez o menu ⋮ → **Entrar no YouTube Premium** (o player do app tem um login próprio, separado do seu navegador).
+- **YouTube Music**: a música toca dentro da própria janela do Sideby, sem abrir aba nenhuma. Se um vídeo não puder tocar fora do YouTube, o app abre no seu navegador padrão. Para não ter anúncio, use uma vez o menu ⋮ → **Entrar no YouTube Premium** (o player do app tem um login próprio, separado do seu navegador).
 - **Volume**: a barrinha embaixo dos botões muda só o seu volume, não o dos outros. Com Spotify ou navegador, ela muda o volume desse programa no misturador do Windows.
 - Músicas tocando no celular não aparecem em "Agora ouvindo" (só as do PC).
 - O song.link grátis aceita umas 10 buscas por minuto. Se muita gente adicionar música ao mesmo tempo, os links podem demorar alguns segundos.
@@ -78,7 +78,7 @@ O código do convite leva o endereço do túnel e os IPs do seu PC. Só entra qu
 
 ## Executável (sem instalar Python)
 
-Baixe o `Synko.zip` na página de releases, extraia e abra o `Synko.exe` de dentro da pasta. Ele guarda o `config.json` e a pasta `bin` (com o `cloudflared`) ao lado do `.exe`.
+Baixe o `Sideby.zip` na página de releases, extraia e abra o `Sideby.exe` de dentro da pasta. Ele guarda o `config.json` e a pasta `bin` (com o `cloudflared`) ao lado do `.exe`.
 
 O app vem em pasta, não em um `.exe` único: o `.exe` único do PyInstaller costuma ser marcado por engano pelo Windows Defender (`Trojan:Win32/Bearfoos.A!ml`).
 
@@ -86,7 +86,7 @@ Para gerar de novo (o ícone sai de `py -3 tools/make_icon.py`, que precisa do P
 
 ```
 .venv\Scripts\python.exe -m pip install pyinstaller
-.venv\Scripts\python.exe -m PyInstaller --onedir --noconsole --name Synko --icon synko.ico --add-data "web;web" --collect-all winrt --collect-all pycaw app.py
+.venv\Scripts\python.exe -m PyInstaller --onedir --noconsole --name Sideby --icon sideby.ico --add-data "web;web" --collect-all winrt --collect-all pycaw app.py
 ```
 
 Se a porta que o app usa já estiver ocupada por outro programa, o app troca sozinho para a próxima livre. Se a porta da sala estiver ocupada (ou for uma que os navegadores bloqueiam, como 5060), a tela mostra o campo de porta já com uma porta livre: é só criar de novo.

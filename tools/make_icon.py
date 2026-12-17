@@ -1,4 +1,4 @@
-"""Draws the Synko icon (two linked rings + a note) into web/icon.png and synko.ico.
+"""Draws the Sideby icon (two linked rings + a note) into web/icon.png and sideby.ico.
 Run with any Python that has Pillow: py -3 tools/make_icon.py"""
 from pathlib import Path
 from PIL import Image, ImageDraw
@@ -41,5 +41,5 @@ d.polygon([P(-50, -85), P(82, -133), P(82, -95), P(-50, -47)], fill=WHITE)
 big = img.resize((256, 256), Image.LANCZOS)
 (ROOT / "web").mkdir(exist_ok=True)
 big.save(ROOT / "web" / "icon.png")
-big.save(ROOT / "synko.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
+big.save(ROOT / "sideby.ico", sizes=[(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)])
 print("ok")

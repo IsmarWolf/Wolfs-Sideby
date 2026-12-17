@@ -129,7 +129,7 @@ class Resolver:
         if self._session is None or self._session.closed:
             self._session = aiohttp.ClientSession(
                 timeout=aiohttp.ClientTimeout(total=12),
-                headers={"User-Agent": "Synko/1.0"},
+                headers={"User-Agent": "Sideby/1.0"},
             )
         return self._session
 

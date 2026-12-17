@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Synko</title>
+<title>Sideby</title>
 <link rel="icon" href="/icon.png">
 <style>
   @property --c1 { syntax: "<color>"; inherits: true; initial-value: #0f3a42; }
@@ -202,7 +202,7 @@
       <circle cx="44" cy="36" r="20" fill="none" stroke="#f4f7f8" stroke-opacity=".85" stroke-width="5"/>
       <circle cx="36" cy="36" r="4" fill="#f4f7f8"/>
     </svg>
-    <h1>Synko</h1>
+    <h1>Sideby</h1>
     <div class="sub">Ouça com seus amigos, cada um no seu app.</div>
 
     <label class="field"><span>Seu nome</span><input id="nameInput" maxlength="30" placeholder="Como seus amigos vão te ver" autocomplete="off"></label>
@@ -259,7 +259,7 @@
       <button class="ctl play" id="playBtn" title="Tocar"><span id="playIcon"></span></button>
       <button class="ctl" id="nextBtn" title="Próxima da fila">
         <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><rect x="17.4" y="5" width="2.6" height="14" rx="1"/><path d="M4 5.8v12.4a1 1 0 0 0 1.5.86L15.6 13a1.2 1.2 0 0 0 0-2L5.5 4.94A1 1 0 0 0 4 5.8z"/></svg></button>
-      <button class="ctl small" id="listenBtn" title="Synkronizar: toca a música da sala junto com todo mundo">
+      <button class="ctl small" id="listenBtn" title="Sincronizar: toca a música da sala junto com todo mundo">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 15v-3a8 8 0 0 1 16 0v3"/><rect x="3" y="14" width="5" height="7" rx="2"/><rect x="16" y="14" width="5" height="7" rx="2"/></svg></button>
     </div>
     <label title="Seu volume (só no seu PC)" style="display:flex;align-items:center;gap:10px;margin:6px 8px 0;opacity:.85">
@@ -465,16 +465,16 @@ function setTint(r,g,b){
 }
 
 /* ---------------- boot ---------------- */
-/* a newer Synko on GitHub: one click downloads it, swaps the files (settings stay) and reopens */
+/* a newer Sideby on GitHub: one click downloads it, swaps the files (settings stay) and reopens */
 async function checkUpdate(){
   let u; try{ u=await (await fetch("/api/update")).json(); }catch{ return; }
   if(!u.newer) return;
-  $("updText").textContent="Synko "+u.latest+" disponível (você tem a "+u.current+").";
+  $("updText").textContent="Sideby "+u.latest+" disponível (você tem a "+u.current+").";
   if(!u.can_update) $("updBtn").textContent="Baixar";
   $("updBar").classList.remove("hidden");
   $("updX").onclick=()=>$("updBar").classList.add("hidden");
   $("updBtn").onclick=async()=>{
-    if(!u.can_update){ api("/api/open",{url:"https://github.com/IsmarWolf/Wolfs-Synko/releases/latest"}); return; }
+    if(!u.can_update){ api("/api/open",{url:"https://github.com/IsmarWolf/Wolfs-Sideby/releases/latest"}); return; }
     $("updBtn").disabled=true; $("updText").textContent="Baixando a "+u.latest+"... o app fecha e abre de novo sozinho.";
     const r=await api("/api/update");
     if(!r.ok){ $("updText").textContent=r.error||"Não deu para atualizar."; $("updBtn").disabled=false; }
@@ -785,13 +785,13 @@ $("nextBtn").onclick=$("miniNext").onclick=()=>send({type:"skip"});
 $("prevBtn").onclick=$("miniPrev").onclick=()=>send({type:"back"});
 $("rrBtn").onclick=()=>{ const on=!(S.room&&S.room.roundrobin); send({type:"roundrobin", on}); toast(on?"Revezar ligado: toca uma música de cada pessoa.":"Revezar desligado: a fila segue a ordem."); };
 $("listenBtn").onclick=()=>{ const on=!S.cfg.listen_along; saveCfg({listen_along:on}); renderControls();
-  toast(on?"Synkronizar ligado: a música da sala toca junto no seu "+svcName(S.cfg.service)+".":"Synkronizar desligado.");
+  toast(on?"Sincronizar ligado: a música da sala toca junto no seu "+svcName(S.cfg.service)+".":"Sincronizar desligado.");
   if(on){ S.openedFor=null; maybeOpenCurrent(); } else embedStop(); };
 $("playBtn").onclick=$("miniPlay").onclick=playPressed;
 $("titleOpen").onclick=()=>{ const t=shownTrack(); if(t) openTrack(t.track || {search:searchFromLabel(t.title+" "+t.artist)}); };
 $("copyInvite").onclick=async()=>{
   const h=S.hosting; if(!h) return;
-  const text="Entra na minha sala no Synko!\nCódigo: "+h.invite+(h.tunnel&&h.tunnel.ok?"\nSem o app? Abre "+h.tunnel.url+" no navegador e usa o mesmo código.":"");
+  const text="Entra na minha sala no Sideby!\nCódigo: "+h.invite+(h.tunnel&&h.tunnel.ok?"\nSem o app? Abre "+h.tunnel.url+" no navegador e usa o mesmo código.":"");
   try{ await navigator.clipboard.writeText(text); toast("Convite copiado."); }catch{ toast("Não deu para copiar."); }
 };
 $("leaveBtn").onclick=async()=>{
@@ -807,7 +807,7 @@ $("leaveBtn").onclick=async()=>{
 async function setMini(on){
   S.mini=on; closeSheets(); document.body.classList.toggle("is-mini", on);
   if(S.mode==="app"){
-    const keep=document.title, tag="Synko "+Math.random().toString(36).slice(2,8);
+    const keep=document.title, tag="Sideby "+Math.random().toString(36).slice(2,8);
     document.title=tag; await new Promise(r=>setTimeout(r,250));  // the window title follows the page title
     const r=await api("/api/window",{mini:on, title:tag}); document.title=keep;
     if(on && !r.ok) toast("O mini player fica por cima das janelas só no Windows."); }

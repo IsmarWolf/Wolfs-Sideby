@@ -1,4 +1,4 @@
-"""Synko - desktop app entry point.
+"""Sideby - desktop app entry point.
 
 Runs a small local server (127.0.0.1 only) that:
   * shows the window (an Edge/Chrome "app" window with the UI in web/),
@@ -366,12 +366,12 @@ class Agent:
         await self.resolver.close()
 
 
-WINDOW_TITLE = "Synko"
+WINDOW_TITLE = "Sideby"
 NORMAL_SIZE = (420, 780)
 MINI_SIZE = (400, 132)
 
 
-def set_window_mode(mini: bool, title: str = "Synko") -> bool:
+def set_window_mode(mini: bool, title: str = "Sideby") -> bool:
     """Mini player: small and always on top. Windows only."""
     if sys.platform != "win32":
         return False
@@ -389,7 +389,7 @@ def set_window_mode(mini: bool, title: str = "Synko") -> bool:
             buf = ctypes.create_unicode_buffer(n + 1)
             user32.GetWindowTextW(hwnd, buf, n + 1)
             # the page puts a one-off title on its own window, so another
-            # Synko window (or a second copy of the app) is never resized
+            # Sideby window (or a second copy of the app) is never resized
             if buf.value == title:
                 exact.append(hwnd)
             elif title == WINDOW_TITLE and buf.value.startswith(WINDOW_TITLE):
@@ -437,14 +437,15 @@ def open_window(url: str) -> subprocess.Popen | None:
     exe = find_browser()
     if exe:
         base = os.environ.get("LOCALAPPDATA") or str(Path.home())
-        profile = os.path.join(base, "Synko", "janela")
-        old = os.path.join(base, "MusicaJunto", "janela")
-        if os.path.isdir(old) and not os.path.exists(profile):
-            try:  # keep the YouTube login made under the old name
-                os.makedirs(os.path.dirname(profile), exist_ok=True)
-                os.replace(old, profile)
-            except OSError:
-                pass
+        profile = os.path.join(base, "Sideby", "janela")
+        for name in ("Synko", "MusicaJunto"):
+            old = os.path.join(base, name, "janela")
+            if os.path.isdir(old) and not os.path.exists(profile):
+                try:  # keep the YouTube login made under an old name
+                    os.makedirs(os.path.dirname(profile), exist_ok=True)
+                    os.replace(old, profile)
+                except OSError:
+                    pass
         try:
             return subprocess.Popen([
                 exe, f"--app={url}", f"--user-data-dir={profile}",
@@ -512,7 +513,7 @@ async def run(args) -> None:
     runner = web.AppRunner(agent.make_app())
     await runner.setup()
     await web.TCPSite(runner, "127.0.0.1", args.port).start()
-    print(f"Synko rodando em {url}")
+    print(f"Sideby rodando em {url}")
     if not agent.np.available:
         print("Aviso:", agent.np.error)
     try:
@@ -534,7 +535,7 @@ async def run(args) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Synko")
+    ap = argparse.ArgumentParser(description="Sideby")
     ap.add_argument("--port", type=int, default=LOCAL_PORT)
     ap.add_argument("--sem-janela", dest="no_window", action="store_true",
                     help="não abrir a janela (use o navegador)")

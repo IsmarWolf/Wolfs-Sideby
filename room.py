@@ -586,7 +586,7 @@ class Room:
 
 
 async def _ping(request: web.Request) -> web.Response:
-    return web.json_response({"ok": True, "app": "synko"})
+    return web.json_response({"ok": True, "app": "sideby"})
 
 
 async def _value(v):
